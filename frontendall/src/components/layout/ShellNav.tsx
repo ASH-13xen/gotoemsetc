@@ -23,8 +23,7 @@ export function ShellNav() {
     ...(featureOn(user, "CLIENT_MANAGEMENT") ? [{ to: "/sales", label: "Sales" }] : []),
     ...(featureOn(user, "TASK_MANAGEMENT")
       ? [
-          { to: "/followups", label: "Tickets" },
-          { to: "/task-calendar", label: "Task Calendar" },
+          { to: "/tasks", label: "Task Management" },
         ]
       : []),
     ...(can(user, "hrms") ? [{ to: "/hr", label: "HRMS" }] : []),

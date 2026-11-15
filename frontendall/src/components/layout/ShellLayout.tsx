@@ -2,18 +2,16 @@ import { type ReactNode, useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   Briefcase,
-  CalendarDays,
-  CalendarRange,
   ChevronLeft,
   ClipboardList,
   Flag,
   LayoutDashboard,
+  LayoutList,
   LogOut,
   Menu,
   Network,
   ShieldAlert,
   Smartphone,
-  Ticket,
   Users,
   Wallet,
   Wrench,
@@ -72,18 +70,12 @@ export function ShellLayout({
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
     // Everyone: their own record; admin/CEO/HR: everyone's.
     { to: "/ems", label: "EMS", icon: Users },
-    // Everyone plans their week here — meetings, events, blocked time.
-    { to: "/calendar", label: "Weekly Calendar", icon: CalendarDays },
     // Everyone with an employee record: their company devices and shoot uploads.
     ...(user?.employeeLink ? [{ to: "/my-devices", label: "My devices", icon: Smartphone }] : []),
-    // Task Management, as tickets. Hidden while switched off (backend
-    // constants.js FEATURES).
-    ...(featureOn(user, "TASK_MANAGEMENT")
-      ? [
-          { to: "/followups", label: "Tickets", icon: Ticket },
-          { to: "/task-calendar", label: "Task Calendar", icon: CalendarRange },
-        ]
-      : []),
+    // Task Management — tickets, client work, shoots, time and the calendar
+    // (the week of meetings everyone plans in, and tickets by due date), all
+    // in one place. Everyone has it, as everyone had the Weekly Calendar.
+    { to: "/tasks", label: "Task Management", icon: LayoutList },
     ...(featureOn(user, "CLIENT_MANAGEMENT")
       ? [{ to: "/sales", label: "Client Management", icon: Briefcase }]
       : []),

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -15,8 +15,6 @@ import OrgChartPage from '@/pages/OrgChartPage'
 import EventsPage from '@/pages/EventsPage'
 import EventDetailPage from '@/pages/EventDetailPage'
 import CompanyCalendarPage from '@/pages/CompanyCalendarPage'
-import WeeklyCalendarPage from '@/pages/WeeklyCalendarPage'
-import TaskCalendarPage from '@/pages/TaskCalendarPage'
 import CalendarInvitePage from '@/pages/CalendarInvitePage'
 import SignDocumentPage from '@/pages/SignDocumentPage'
 import VerifyDocumentPage from '@/pages/VerifyDocumentPage'
@@ -59,6 +57,18 @@ function RemoteFallback() {
   return <div className="p-10 text-sm text-muted-foreground">Loading…</div>
 }
 
+// Old addresses, kept working for bookmarks, emails and saved links: the
+// Tickets app (/followups/…), the Weekly Calendar (/calendar) and the Task
+// Calendar (/task-calendar) all live in Task Management (/tasks) now. The
+// rest of the path, the query and the hash are carried over.
+function Moved({ from, to, view }: { from: string; to: string; view?: 'week' | 'month' }) {
+  const { pathname, search, hash } = useLocation()
+  const params = new URLSearchParams(search)
+  if (view && !params.has('view')) params.set('view', view)
+  const qs = params.toString()
+  return <Navigate to={`${to}${pathname.slice(from.length)}${qs ? `?${qs}` : ''}${hash}`} replace />
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -93,30 +103,10 @@ export default function App() {
                   </RequireAuth>
                 }
               />
-              <Route
-                path="/calendar"
-                element={
-                  <RequireAuth>
-                    <ShellLayout section="Weekly Calendar" wide>
-                      <WeeklyCalendarPage />
-                    </ShellLayout>
-                  </RequireAuth>
-                }
-              />
-              {/* Tickets on their due days — the CEO and admin see every one,
-                  everyone else the ones they raised or are on the pipeline of. */}
-              <Route
-                path="/task-calendar"
-                element={
-                  <RequireAuth>
-                    <RequireFeature feature="TASK_MANAGEMENT">
-                      <ShellLayout section="Task Calendar" wide>
-                        <TaskCalendarPage />
-                      </ShellLayout>
-                    </RequireFeature>
-                  </RequireAuth>
-                }
-              />
+              {/* The Weekly Calendar and the Task Calendar are Task
+                  Management's Calendar now — week and month views. */}
+              <Route path="/calendar" element={<Moved from="/calendar" to="/tasks/calendar" view="week" />} />
+              <Route path="/task-calendar" element={<Moved from="/task-calendar" to="/tasks/calendar" view="month" />} />
               {/* The month view of holidays, half days and who's out — opened
                   from the dashboard calendar's "View full calendar" link. */}
               <Route
@@ -213,20 +203,21 @@ export default function App() {
                   </RequireAuth>
                 }
               />
+              {/* Task Management: tickets, client work, shoots, time and the
+                  calendar. Open to everyone — the calendar is everyone's. */}
               <Route
-                path="/followups/*"
+                path="/tasks/*"
                 element={
                   <RequireAuth>
-                    <RequireFeature feature="TASK_MANAGEMENT">
-                      <ShellLayout section="Tickets">
+                    <ShellLayout section="Task Management" wide>
                       <Suspense fallback={<RemoteFallback />}>
-                        <RemoteFollowups basename="/followups" />
+                        <RemoteFollowups basename="/tasks" />
                       </Suspense>
                     </ShellLayout>
-                    </RequireFeature>
                   </RequireAuth>
                 }
               />
+              <Route path="/followups/*" element={<Moved from="/followups" to="/tasks" />} />
               <Route
                 path="/hr/*"
                 element={

@@ -165,7 +165,7 @@ export default function CalendarInvitePage() {
                 </div>
               )}
               <p className="mt-6 text-center text-[11px] text-muted-foreground">
-                You can also reply from <a href="/calendar" className="font-semibold text-primary">your Weekly Calendar</a>.
+                You can also reply from <a href="/tasks/calendar" className="font-semibold text-primary">your Calendar in Task Management</a>.
               </p>
             </>
           )}

@@ -50,7 +50,7 @@ export function TicketsWaitingCard() {
     <DashboardCard
       icon={<Ticket className="size-4" />}
       title={total ? `Tickets waiting on you (${total})` : 'Tickets waiting on you'}
-      viewAllHref="/followups/tickets"
+      viewAllHref="/tasks/tickets"
       viewAllLabel="Open tickets"
     >
       {isLoading ? (
@@ -65,7 +65,7 @@ export function TicketsWaitingCard() {
           {data.waiting.map((t) => (
             <Link
               key={t._id}
-              to={`/followups/tickets/${t._id}`}
+              to={`/tasks/tickets/${t._id}`}
               className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-secondary/30 p-3 pl-4 transition-colors hover:bg-secondary/60"
             >
               <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: t.color }} />
@@ -93,7 +93,7 @@ export function TicketsWaitingCard() {
             <p className="text-xs text-muted-foreground">+{data.waitingCount - data.waiting.length} more</p>
           )}
           {data.calendarWaiting > 0 && (
-            <Link to="/followups/tickets" className="flex items-center gap-2 rounded-xl bg-secondary/30 p-3 text-xs font-semibold text-foreground hover:bg-secondary/60">
+            <Link to="/tasks/tickets" className="flex items-center gap-2 rounded-xl bg-secondary/30 p-3 text-xs font-semibold text-foreground hover:bg-secondary/60">
               <CalendarDays className="size-4 text-muted-foreground" />
               {data.calendarWaiting} from the content calendar
             </Link>
