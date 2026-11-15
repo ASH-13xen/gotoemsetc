@@ -14,7 +14,9 @@ const meta = asyncHandler(async (req, res) => {
 });
 
 const list = asyncHandler(async (req, res) => {
-  res.json({ tickets: await ticketService.list(req.user, req.query) });
+  // view=row: a page of light rows and the link to the next page.
+  if (req.query.view === 'row') return res.json(await ticketService.listRows(req.user, req.query));
+  return res.json({ tickets: await ticketService.list(req.user, req.query) });
 });
 
 const summary = asyncHandler(async (req, res) => {
@@ -145,7 +147,8 @@ const start = asyncHandler(async (req, res) => {
 const startMany = asyncHandler(async (req, res) => {
   const tickets = await ticketService.startMany(req.user, req.body);
   req.auditContext = { action: 'ticket.startMany', resourceType: 'Ticket', resourceId: 'many', metadata: { codes: tickets.map((t) => t.code) } };
-  res.json({ tickets });
+  // Any that couldn't be started are listed with why; the rest started.
+  res.json({ tickets, skipped: tickets.skipped || [] });
 });
 const pickUp = asyncHandler(async (req, res) => res.json({ ticket: await ticketService.pickUp(req.user, req.params.id) }));
 const hold = asyncHandler(async (req, res) => {
@@ -161,6 +164,22 @@ const advanceMany = asyncHandler(async (req, res) => {
   req.auditContext = { action: 'ticket.advanceMany', resourceType: 'Ticket', resourceId: 'many', metadata: { count: out.advanced } };
   res.json(out);
 });
+// The same change to several tickets — { tickets, skipped: [{ id, reason }] }.
+const batchEdit = asyncHandler(async (req, res) => {
+  const out = await ticketService.editMany(req.user, req.body);
+  req.auditContext = { action: 'ticket.editMany', resourceType: 'Ticket', resourceId: 'many', metadata: { codes: out.tickets.map((t) => t.code), skipped: out.skipped.length } };
+  res.json(out);
+});
+const batchReassign = asyncHandler(async (req, res) => {
+  const out = await ticketService.reassignMany(req.user, req.body);
+  req.auditContext = { action: 'ticket.reassignMany', resourceType: 'Ticket', resourceId: 'many', metadata: { codes: out.tickets.map((t) => t.code), field: req.body.field, skipped: out.skipped.length } };
+  res.json(out);
+});
+const batchHold = asyncHandler(async (req, res) => {
+  const out = await ticketService.holdMany(req.user, req.body);
+  req.auditContext = { action: 'ticket.holdMany', resourceType: 'Ticket', resourceId: 'many', metadata: { codes: out.tickets.map((t) => t.code), skipped: out.skipped.length } };
+  res.json(out);
+});
 const pendingHours = asyncHandler(async (req, res) => res.json(await ticketHours.pending(req.user)));
 const confirmHours = asyncHandler(async (req, res) => res.json(await ticketHours.confirm(req.user, req.params.id, req.body)));
 
@@ -173,6 +192,9 @@ module.exports = {
   estimate,
   estimates,
   advanceMany,
+  batchEdit,
+  batchReassign,
+  batchHold,
   pendingHours,
   confirmHours,
   meta,

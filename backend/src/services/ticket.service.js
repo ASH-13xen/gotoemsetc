@@ -18,6 +18,7 @@ const {
   TICKET_STATUS,
   TICKET_EVENT: EV,
   TICKET_PRIORITY,
+  TICKET_QUADRANT,
   NOTIFICATION_TYPES: NT,
   USER_ROLES,
   ORG_NODE_KIND,
@@ -41,6 +42,24 @@ const PIPELINE_NAME = {
   ...Object.fromEntries(Object.entries(wp.PIPELINES).map(([k, p]) => [k, p.name])),
 };
 const codeOf = (number) => `TKT-${String(number).padStart(4, '0')}`;
+
+// The Eisenhower matrix (constants TICKET_QUADRANT). The priority is written to
+// match whenever a box is chosen, so older screens read the same; a ticket
+// from before has no box, and is shown in the one its priority meant
+// (normal never said, so it stays "not sorted").
+const QUADRANT_PRIORITY = {
+  [TICKET_QUADRANT.DO]: TICKET_PRIORITY.URGENT,
+  [TICKET_QUADRANT.SCHEDULE]: TICKET_PRIORITY.HIGH,
+  [TICKET_QUADRANT.DELEGATE]: TICKET_PRIORITY.NORMAL,
+  [TICKET_QUADRANT.LATER]: TICKET_PRIORITY.LOW,
+};
+const PRIORITY_QUADRANT = {
+  [TICKET_PRIORITY.URGENT]: TICKET_QUADRANT.DO,
+  [TICKET_PRIORITY.HIGH]: TICKET_QUADRANT.SCHEDULE,
+  [TICKET_PRIORITY.LOW]: TICKET_QUADRANT.LATER,
+};
+const QUADRANT_LABEL = { do: 'Do first', schedule: 'Schedule', delegate: 'Delegate', later: 'Later' };
+const quadrantOf = (t) => t.quadrant || PRIORITY_QUADRANT[t.priority] || null;
 const isAdmin = (user) => hasRole(user, USER_ROLES.ADMIN);
 const isCeo = (user) => hasRole(user, USER_ROLES.CEO);
 const seesEveryone = (user) => org.seesEveryone(user);
@@ -264,6 +283,109 @@ function stepPeopleNames(actors, people, users) {
   ];
 }
 
+// What this person may do with the ticket — the same for a full view and a list row.
+function canFor(user, ticket, chart, ctx, now = new Date()) {
+  return {
+    start: isOpen(ticket) && Boolean(ticket.locked) && managesTicket(user, ticket, chart),
+    pickUp:
+      parkedNow(ticket, now) === 'editing' &&
+      (managesTicket(user, ticket, chart) || (user.employeeLink && idOf(ticket.assignments?.editor) === idOf(user.employeeLink))),
+    schedule: parkedNow(ticket, now) === 'calendar' && ctx.canAct,
+    hold: isOpen(ticket) && !ticket.locked && parkedNow(ticket, now) !== 'hold' && managesTicket(user, ticket, chart),
+    resume: parkedNow(ticket, now) === 'hold' && managesTicket(user, ticket, chart),
+    reassign: isOpen(ticket) && (managesTicket(user, ticket, chart) || canEdit(user, ticket)),
+    setDue: isOpen(ticket) && (managesTicket(user, ticket, chart) || canEdit(user, ticket)),
+    act: ctx.canAct,
+    sendBack: ctx.canAct && pipe.currentIndex(ticket) > 0,
+    edit: canEdit(user, ticket),
+    review: Boolean(ticket.submittedToCeoAt) && !ticket.ceoReviewedAt && seesEveryone(user),
+    comment: true,
+  };
+}
+
+// Many tickets as list rows: what a list, board or matrix shows, without the
+// whole trail, links, record or repeat — the people asked for once for all of
+// them. Shaped like a full view (the missing parts empty) and marked `row`.
+async function toRows(user, tickets, chart) {
+  const now = new Date();
+  const prepared = [];
+  for (const t of tickets) {
+    const steps = pipe.stepsFor(t);
+    const nextIdx = pipe.currentIndex(t) + 1;
+    const nextStep = isOpen(t) ? steps[nextIdx] : null;
+    /* eslint-disable no-await-in-loop */
+    const actors = nextStep ? await actorsFor(t, nextStep, chart) : { employeeIds: [], userIds: [] };
+    const ctx = await actingContext(user, t, chart);
+    /* eslint-enable no-await-in-loop */
+    prepared.push({ t, nextStep, actors, ctx });
+  }
+  const people = await peopleMap(prepared.flatMap((p) => [p.t.raisedFor, p.t.raisedByEmployee, ...p.actors.employeeIds]));
+  const users = await userMap(prepared.flatMap((p) => [p.t.raisedBy, ...p.actors.userIds]));
+  return prepared.map(({ t, nextStep, actors, ctx }) => {
+    const parked = parkedNow(t, now);
+    const e = people.get(idOf(t.raisedFor));
+    const work = wp.isWorkPipeline(t.pipeline);
+    return {
+      _id: idOf(t._id),
+      number: t.number,
+      code: codeOf(t.number),
+      title: t.title,
+      description: '',
+      priority: t.priority,
+      quadrant: quadrantOf(t),
+      dueAt: t.dueAt,
+      clientName: t.clientName || '',
+      client: t.client ? idOf(t.client) : null,
+      deliverable: t.deliverable?.month ? { month: t.deliverable.month, type: t.deliverable.type, index: t.deliverable.index } : null,
+      carriedOver: Boolean(t.carriedOver),
+      pipeline: t.pipeline,
+      pipelineName: PIPELINE_NAME[t.pipeline],
+      team: t.team ? { _id: idOf(t.team), title: t.teamName || chart.byId.get(idOf(t.team))?.title || '' } : null,
+      raisedBy: { _id: idOf(t.raisedBy), name: userName(users.get(idOf(t.raisedBy))) },
+      raisedFor: { _id: idOf(t.raisedFor), name: nameOf(e), designation: e?.designation || '' },
+      stage: t.stage,
+      stageLabel: pipe.stepLabel(t, t.stage),
+      color: pipe.colorFor(t, now),
+      baseColor: pipe.baseColor(t),
+      status: t.status,
+      isSentBack: Boolean(t.isSentBack),
+      isRejected: Boolean(t.isRejected),
+      isOverdue: isOpen(t) && new Date(t.dueAt) < now,
+      trail: [],
+      waitingOn: nextStep ? stepPeopleNames(actors, people, users) : [],
+      waitingOnLabel: nextStep ? pipe.actorLabel(nextStep.actor, t) : null,
+      nextStepLabel: nextStep ? pipe.stepLabel(t, nextStep.key) : null,
+      links: [],
+      completedAt: t.completedAt || null,
+      rejectedAt: t.rejectedAt || null,
+      submittedToCeoAt: t.submittedToCeoAt || null,
+      ceoReviewedAt: t.ceoReviewedAt || null,
+      ceoReviewedBy: null,
+      ceoReviewNote: '',
+      metrics: { stepMs: {}, reverts: t.metrics?.reverts || 0 },
+      createdAt: t.createdAt,
+      updatedAt: t.updatedAt,
+      assignments: {},
+      smm: null,
+      customSteps: [],
+      isWork: work,
+      typeColor: work ? wp.PIPELINES[t.pipeline].typeColor : null,
+      locked: Boolean(t.locked),
+      parkedIn: parked,
+      lineupLabel: parked ? wp.LINEUPS[parked]?.label || null : null,
+      parkNote: t.parkNote || '',
+      scheduledFor: t.scheduledFor || null,
+      approver: null,
+      people: {},
+      next: nextStep ? { key: nextStep.key, needsDate: Boolean(nextStep.needsDate), needsLink: Boolean(nextStep.needsLink), approval: Boolean(nextStep.approval), viaShoot: Boolean(nextStep.viaShoot) } : null,
+      can: canFor(user, t, chart, ctx, now),
+      actingAs: ctx.canAct ? ctx.actingAs : null,
+      repeat: null,
+      row: true,
+    };
+  });
+}
+
 async function toView(user, ticket, chart, { withRecord = false } = {}) {
   const now = new Date();
   const steps = pipe.stepsFor(ticket);
@@ -287,6 +409,7 @@ async function toView(user, ticket, chart, { withRecord = false } = {}) {
     title: ticket.title,
     description: ticket.description || '',
     priority: ticket.priority,
+    quadrant: quadrantOf(ticket),
     dueAt: ticket.dueAt,
     clientName: ticket.clientName || '',
     client: ticket.client ? idOf(ticket.client) : null,
@@ -343,22 +466,7 @@ async function toView(user, ticket, chart, { withRecord = false } = {}) {
       if (!isOpen(ticket) || !st) return null;
       return { key: st.key, needsDate: Boolean(st.needsDate), needsLink: Boolean(st.needsLink), approval: Boolean(st.approval), viaShoot: Boolean(st.viaShoot) };
     })(),
-    can: {
-      start: isOpen(ticket) && Boolean(ticket.locked) && managesTicket(user, ticket, chart),
-      pickUp:
-        parkedNow(ticket, now) === 'editing' &&
-        (managesTicket(user, ticket, chart) || (user.employeeLink && idOf(ticket.assignments?.editor) === idOf(user.employeeLink))),
-      schedule: parkedNow(ticket, now) === 'calendar' && ctx.canAct,
-      hold: isOpen(ticket) && !ticket.locked && parkedNow(ticket, now) !== 'hold' && managesTicket(user, ticket, chart),
-      resume: parkedNow(ticket, now) === 'hold' && managesTicket(user, ticket, chart),
-      reassign: isOpen(ticket) && (managesTicket(user, ticket, chart) || canEdit(user, ticket)),
-      setDue: isOpen(ticket) && (managesTicket(user, ticket, chart) || canEdit(user, ticket)),
-      act: ctx.canAct,
-      sendBack: ctx.canAct && pipe.currentIndex(ticket) > 0,
-      edit: canEdit(user, ticket),
-      review: Boolean(ticket.submittedToCeoAt) && !ticket.ceoReviewedAt && seesEveryone(user),
-      comment: true,
-    },
+    can: canFor(user, ticket, chart, ctx, now),
     actingAs: ctx.canAct ? ctx.actingAs : null,
     repeat: null,
   };
@@ -557,6 +665,96 @@ async function list(user, { scope = 'mine', status = 'open', q, lineup } = {}) {
   return views;
 }
 
+// The end of today in India.
+function endOfTodayIst(now = new Date()) {
+  const ist = new Date(now.getTime() + 330 * 60_000);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 1) - 330 * 60_000);
+}
+const cursorOf = (t) => `${new Date(t.dueAt).toISOString()}_${idOf(t._id)}`;
+function afterCursor(cursor) {
+  const [at, id] = String(cursor || '').split('_');
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime()) || !/^[a-f0-9]{24}$/i.test(id || '')) throw ApiError.badRequest('That page link is not valid — reload the list');
+  return { $or: [{ dueAt: { $gt: d } }, { dueAt: d, _id: { $gt: id } }] };
+}
+// A box, read the way a ticket's box is: stored, or from its priority.
+function quadrantFilter(q) {
+  if (q === 'none') return { quadrant: null, priority: { $nin: Object.keys(PRIORITY_QUADRANT) } };
+  const old = Object.entries(PRIORITY_QUADRANT).find(([, box]) => box === q)?.[0];
+  return old ? { $or: [{ quadrant: q }, { quadrant: null, priority: old }] } : { quadrant: q };
+}
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// A page of tickets as list rows (toRows), soonest due first, with the
+// filters applied in the database: client (or team), kind, due, box, words.
+// `next` asks for the page after; null when this was the last.
+async function listRows(user, { scope = 'mine', status = 'open', q, lineup, limit, cursor, client, kind, due, quadrant } = {}) {
+  const max = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  const chart = await org.loadChart();
+  if (scope === 'all' && !seesEveryone(user)) throw ApiError.forbidden('Only the CEO and admin see every ticket');
+  if (scope === 'submitted') throw ApiError.badRequest('The submitted list is not paged');
+  const and = [];
+  if (scope === 'to_start') and.push({ status: TICKET_STATUS.OPEN, locked: true });
+  else if (scope === 'lineup') and.push({ status: TICKET_STATUS.OPEN, locked: { $ne: true }, parkedIn: lineup && wp.LINEUPS[lineup] ? lineup : { $ne: null } });
+  else {
+    if (scope === 'mine') and.push({ status: TICKET_STATUS.OPEN });
+    else if (status && status !== 'all') and.push({ status });
+    if (scope === 'raised') and.push({ raisedBy: user.id });
+  }
+  if (q?.trim()) {
+    const term = q.trim();
+    const num = Number(term.replace(/^tkt-?/i, ''));
+    and.push({ $or: [{ title: { $regex: escapeRegex(term), $options: 'i' } }, { clientName: { $regex: escapeRegex(term), $options: 'i' } }, ...(Number.isFinite(num) && num > 0 ? [{ number: num }] : [])] });
+  }
+  if (client) {
+    and.push(
+      client === '__none'
+        ? { clientName: { $in: ['', null] }, teamName: { $in: ['', null] } }
+        : { $or: [{ clientName: client }, { clientName: { $in: ['', null] }, teamName: client }] }
+    );
+  }
+  if (kind) and.push({ pipeline: { $in: Object.keys(PIPELINE_NAME).filter((k) => PIPELINE_NAME[k] === kind) } });
+  if (due) {
+    const tomorrow = endOfTodayIst();
+    if (due === 'late') and.push({ status: TICKET_STATUS.OPEN, locked: { $ne: true }, dueAt: { $lt: new Date() } });
+    else if (due === 'today') and.push({ dueAt: { $lt: tomorrow } });
+    else if (due === 'week') and.push({ dueAt: { $lt: new Date(tomorrow.getTime() + 6 * 86_400_000) } });
+  }
+  if (quadrant) and.push(quadrantFilter(quadrant));
+  const base = and.length ? { $and: and } : {};
+  const raisable = scope === 'team' && !seesEveryone(user) ? await org.raisableFor(user, chart) : null;
+  const keeps = async (t) => {
+    if (scope === 'mine') {
+      const ctx = await actingContext(user, t, chart);
+      return ctx.canAct && ctx.natural && !parkedNow(t);
+    }
+    if (scope === 'team') return seesEveryone(user) || [...(await involvedEmployees(t, chart))].some((id) => raisable.has(id) && id !== idOf(user.employeeLink));
+    if (scope === 'to_start') return managesTicket(user, t, chart);
+    if (scope === 'lineup') return Boolean(parkedNow(t)) && (managesTicket(user, t, chart) || (await involvedEmployees(t, chart)).has(idOf(user.employeeLink)));
+    return true;
+  };
+  const kept = [];
+  let after = cursor || null;
+  let more = false;
+  const batch = Math.max(max * 2, 60);
+  for (let guard = 0; guard < 40; guard += 1) {
+    /* eslint-disable no-await-in-loop */
+    const page = await Ticket.find(after ? { $and: [base, afterCursor(after)] } : base).sort({ dueAt: 1, _id: 1 }).limit(batch);
+    for (const t of page) {
+      if (kept.length >= max) {
+        // One more that would be kept is not needed to know there's more; any left is enough.
+        more = true;
+        break;
+      }
+      after = cursorOf(t);
+      if (await keeps(t)) kept.push(t);
+    }
+    /* eslint-enable no-await-in-loop */
+    if (more || page.length < batch) break;
+  }
+  return { tickets: await toRows(user, kept, chart), next: more ? cursorOf(kept[kept.length - 1]) : null };
+}
+
 async function get(user, id) {
   const chart = await org.loadChart();
   const ticket = await loadViewable(user, id, chart);
@@ -596,6 +794,26 @@ function cleanAssignments(pipeline, a = {}) {
 // "your own box or below" rule doesn't apply; `quiet` skips the per-ticket
 // notifications (one summary goes instead); `extra` links it to the client
 // and the month; `bare` returns the document rather than the screen's view.
+// A reel, post or story raised for a client counts in that client's month as
+// an extra — as the "+ Reel" button on the client's month makes one — when the
+// month of its due date has a plan; otherwise it is only linked to the client.
+async function clientLink(clientId, pipeline, dueAt) {
+  const TaskClient = require('../models/TaskClient');
+  const ClientMonth = require('../models/ClientMonth');
+  const cw = require('../utils/clientWork');
+  const client = await TaskClient.findOne({ _id: clientId, isDeleted: { $ne: true } }).select('name').lean();
+  if (!client) throw ApiError.badRequest('That client is not on the list of clients');
+  const out = { client: client._id, clientName: client.name, deliverable: null };
+  const type = cw.CONTENT_TYPES.find((t) => t.pipeline === pipeline && t.key !== 'festiveStories');
+  if (!type) return out;
+  const month = cw.currentMonthKey(new Date(dueAt));
+  const cm = await ClientMonth.findOne({ client: client._id, month }).select('_id month').lean();
+  if (!cm) return out;
+  const same = await Ticket.find({ 'deliverable.clientMonth': cm._id, 'deliverable.type': type.key }).select('deliverable.index').lean();
+  const index = Math.max(0, ...same.map((t) => t.deliverable?.index || 0)) + 1;
+  return { ...out, deliverable: { clientMonth: cm._id, month: cm.month, type: type.key, index, extra: true } };
+}
+
 async function raise(user, input, { repeatId = null, repeatLabel = null, system = false, quiet = false, extra = null, bare = false, chart: givenChart = null, locked = false } = {}) {
   const chart = givenChart || (await org.loadChart());
   const raisable = system ? null : await org.raisableFor(user, chart);
@@ -691,6 +909,9 @@ async function raise(user, input, { repeatId = null, repeatLabel = null, system 
     raisedFor = customSteps[0].assignee;
   }
   if (!raisedFor) throw ApiError.badRequest('Choose who this ticket is for');
+  const link = !extra && input.client && [P.REEL2, P.POST2, P.STORY2].includes(pipeline) ? await clientLink(input.client, pipeline, input.dueAt) : null;
+  const linked = extra || (link ? { client: link.client, ...(link.deliverable ? { deliverable: link.deliverable } : {}) } : null);
+  const quadrant = input.quadrant || null;
 
   const approverIds = new Set(approvers.filter(Boolean).map(idOf));
   const people = [raisedFor, ...Object.values(assignments), ...customSteps.map((s) => s.assignee)]
@@ -704,9 +925,10 @@ async function raise(user, input, { repeatId = null, repeatLabel = null, system 
     number,
     title: input.title.trim(),
     description: input.description?.trim() || '',
-    priority: input.priority || TICKET_PRIORITY.NORMAL,
+    priority: quadrant ? QUADRANT_PRIORITY[quadrant] : input.priority || TICKET_PRIORITY.NORMAL,
+    quadrant,
     dueAt: input.dueAt,
-    clientName: input.clientName?.trim() || '',
+    clientName: link?.clientName || input.clientName?.trim() || '',
     pipeline,
     team: team ? team._id : null,
     teamName: team ? team.title : '',
@@ -720,7 +942,7 @@ async function raise(user, input, { repeatId = null, repeatLabel = null, system 
     approverUser,
     locked: Boolean(locked),
     repeat: repeatId,
-    ...(extra || {}),
+    ...(linked || {}),
     stage: 'created',
     metrics: { stepMs: {}, reverts: 0, lastMovedAt: now },
   });
@@ -737,6 +959,7 @@ async function raise(user, input, { repeatId = null, repeatLabel = null, system 
       title: ticket.title,
       pipeline: PIPELINE_NAME[pipeline],
       priority: ticket.priority,
+      ...(quadrant ? { matrix: QUADRANT_LABEL[quadrant] } : {}),
       dueAt: ticket.dueAt,
       clientName: ticket.clientName || null,
       team: ticket.teamName || null,
@@ -746,7 +969,7 @@ async function raise(user, input, { repeatId = null, repeatLabel = null, system 
       people: Object.fromEntries(Object.entries(assignments).map(([k, v]) => [k, nameOf(names.get(idOf(v)))])),
       customSteps: customSteps.map((s) => ({ label: s.label, color: s.color, person: nameOf(names.get(idOf(s.assignee))) })),
       ...(repeatLabel ? { repeat: repeatLabel } : {}),
-      ...(extra?.deliverable ? { deliverable: { month: extra.deliverable.month, type: extra.deliverable.type, index: extra.deliverable.index } } : {}),
+      ...(linked?.deliverable ? { deliverable: { month: linked.deliverable.month, type: linked.deliverable.type, index: linked.deliverable.index, ...(linked.deliverable.extra ? { extra: true } : {}) } } : {}),
     },
   });
 
@@ -812,6 +1035,8 @@ async function finishIfTerminal(user, ticket, chart) {
     message: `"${done.title}" is complete and waiting for your review.`,
     ticket: done,
   });
+  // To-dos made into this ticket are verified with it.
+  await require('./todo.service').ticketFinished(done, TICKET_STATUS.COMPLETED).catch((err) => logger.error({ err }, 'To-do update on ticket completion failed'));
   return done;
 }
 
@@ -980,6 +1205,8 @@ async function reject(user, id, { reason }) {
     message: `"${done.title}": ${reason.trim()}`,
     ticket: done,
   }, user.id);
+  // To-dos made into this ticket open again, with why.
+  await require('./todo.service').ticketFinished(done, TICKET_STATUS.REJECTED, reason.trim()).catch((err) => logger.error({ err }, 'To-do update on ticket rejection failed'));
   return toView(user, done, chart);
 }
 
@@ -1017,19 +1244,59 @@ async function start(user, id, { dueAt, note } = {}, { chart: givenChart = null,
   return toView(user, started, chart);
 }
 
-// Several at once — each with its own due date, or one for all.
+// Several at once — each with its own due date, or one for all. Each is
+// checked on its own: one that can't be started (already started, not yours
+// to start) is skipped and reported, and the rest still start. When none can,
+// the first reason is the error.
 async function startMany(user, { items = [], ids = [], dueAt } = {}) {
   const chart = await org.loadChart();
   const list = items.length ? items : ids.map((x) => ({ id: x, dueAt }));
   if (!list.length) throw ApiError.badRequest('Choose the tickets to start');
   if (list.length > 100) throw ApiError.badRequest('At most 100 at a time');
   const out = [];
+  const skipped = [];
   for (const it of list) {
-    // eslint-disable-next-line no-await-in-loop
-    out.push(await start(user, it.id, { dueAt: it.dueAt }, { chart }));
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      out.push(await start(user, it.id, { dueAt: it.dueAt }, { chart }));
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      skipped.push({ id: String(it.id), reason: err.message, error: err });
+    }
   }
+  if (!out.length && skipped.length) throw skipped[0].error;
+  out.skipped = skipped.map(({ id, reason }) => ({ id, reason }));
   return out;
 }
+
+// The same change to several tickets at once — each checked exactly as if it
+// were done on its own; any that can't be changed are skipped and listed with
+// why, and the rest go through. When none can, the first reason is the error.
+async function forEachTicket(ids, fn) {
+  if (!ids?.length) throw ApiError.badRequest('Choose the tickets');
+  if (ids.length > 100) throw ApiError.badRequest('At most 100 at a time');
+  const tickets = [];
+  const skipped = [];
+  for (const id of ids) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      tickets.push(await fn(id));
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      skipped.push({ id: String(id), reason: err.message, error: err });
+    }
+  }
+  if (!tickets.length && skipped.length) throw skipped[0].error;
+  return { tickets, skipped: skipped.map(({ id, reason }) => ({ id, reason })) };
+}
+
+// A new due date and/or matrix box for several.
+const editMany = (user, { ids, dueAt, quadrant, note }) =>
+  forEachTicket(ids, (id) => edit(user, id, { ...(dueAt ? { dueAt } : {}), ...(quadrant !== undefined ? { quadrant } : {}), note }));
+// The same role handed to someone else on several.
+const reassignMany = (user, { ids, field, employeeId, note }) => forEachTicket(ids, (id) => reassign(user, id, { field, employeeId, note }));
+// Several put on hold, with one reason.
+const holdMany = (user, { ids, reason }) => forEachTicket(ids, (id) => hold(user, id, { reason }));
 
 async function setParked(user, ticket, chart, parkedIn, { note, until = null } = {}) {
   const now = new Date();
@@ -1145,6 +1412,17 @@ async function edit(user, id, input) {
     if ((ticket[field] || '') !== (next || '')) {
       changes.push({ field: FIELD_LABEL[field], from: ticket[field] || '', to: next || '' });
       set[field] = next;
+    }
+  }
+  // The matrix box, and the priority that goes with it. A priority changed on
+  // its own (older screens) moves the box to match, so the two never disagree.
+  const nextQuadrant = input.quadrant !== undefined ? input.quadrant || null : set.priority !== undefined ? PRIORITY_QUADRANT[set.priority] || null : undefined;
+  if (nextQuadrant !== undefined && nextQuadrant !== quadrantOf(ticket)) {
+    changes.push({ field: 'Matrix', from: QUADRANT_LABEL[quadrantOf(ticket)] || 'Not sorted', to: QUADRANT_LABEL[nextQuadrant] || 'Not sorted' });
+    set.quadrant = nextQuadrant;
+    if (nextQuadrant && set.priority === undefined && ticket.priority !== QUADRANT_PRIORITY[nextQuadrant]) {
+      changes.push({ field: FIELD_LABEL.priority, from: ticket.priority, to: QUADRANT_PRIORITY[nextQuadrant] });
+      set.priority = QUADRANT_PRIORITY[nextQuadrant];
     }
   }
   let dueChange = null;
@@ -1496,6 +1774,7 @@ async function sweepOverdue(now = new Date()) {
 module.exports = {
   meta,
   list,
+  listRows,
   get,
   summary,
   raise,
@@ -1520,6 +1799,9 @@ module.exports = {
   canView,
   start,
   startMany,
+  editMany,
+  reassignMany,
+  holdMany,
   pickUp,
   hold,
   resume,

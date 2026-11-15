@@ -35,6 +35,9 @@ router.post('/calendar/items/:id/reject', validate(v.reason), c.calendarReject);
 router.post('/start', validate(v.startMany), c.startMany);
 router.get('/estimates', validate(v.estimates), c.estimates);
 router.post('/batch/advance', validate(v.advanceMany), c.advanceMany);
+router.post('/batch/edit', validate(v.batchEdit), c.batchEdit);
+router.post('/batch/reassign', validate(v.batchReassign), c.batchReassign);
+router.post('/batch/hold', validate(v.batchHold), c.batchHold);
 router.get('/hours/pending', c.pendingHours);
 router.post('/hours/:id/confirm', validate(v.confirmHours), c.confirmHours);
 

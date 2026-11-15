@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { TICKET_PIPELINE, TICKET_PRIORITY, TICKET_REPEAT, WEEKLY_GRID } = require('../config/constants');
+const { TICKET_PIPELINE, TICKET_PRIORITY, TICKET_QUADRANT, TICKET_REPEAT, WEEKLY_GRID } = require('../config/constants');
 
 const id = z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid id');
 const idParam = { params: z.object({ id }) };
@@ -10,8 +10,13 @@ const raise = {
       title: z.string().trim().min(1, 'Give the ticket a title').max(160),
       description: z.string().trim().max(5000).optional(),
       priority: z.enum(Object.values(TICKET_PRIORITY)).optional(),
+      // Important × urgent; when given, the priority is written to match.
+      quadrant: z.enum(Object.values(TICKET_QUADRANT)).nullable().optional(),
       dueAt: z.coerce.date(),
       clientName: z.string().trim().max(120).optional(),
+      // Reel/Post/Story for a client: counted in that client's month as an
+      // extra when the month has a plan (services/ticket.service.js raise).
+      client: id.optional(),
       pipeline: z.enum(Object.values(TICKET_PIPELINE)),
       // Raise a fresh copy every day/week/month/year until it's stopped.
       repeat: z.enum(['none', ...Object.values(TICKET_REPEAT)]).optional(),
@@ -46,6 +51,14 @@ const list = {
     lineup: z.enum(['shoot', 'editing', 'calendar', 'posting', 'hold']).optional(),
     status: z.enum(['open', 'completed', 'rejected', 'all', 'unreviewed', 'reviewed']).optional(),
     q: z.string().trim().max(100).optional(),
+    // view=row: a page of light rows (services/ticket.service.js listRows).
+    view: z.enum(['row']).optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(),
+    cursor: z.string().trim().max(80).optional(),
+    client: z.string().trim().max(120).optional(),
+    kind: z.string().trim().max(40).optional(),
+    due: z.enum(['late', 'today', 'week']).optional(),
+    quadrant: z.enum([...Object.values(TICKET_QUADRANT), 'none']).optional(),
   }),
 };
 
@@ -70,6 +83,19 @@ const advance = {
 };
 const ids = z.array(id).min(1).max(100);
 const advanceMany = { body: z.object({ ids, note: z.string().trim().max(2000).optional(), ...hoursFields }) };
+// The same change to several tickets at once.
+const batchEdit = {
+  body: z
+    .object({
+      ids,
+      dueAt: z.coerce.date().optional(),
+      quadrant: z.enum(Object.values(TICKET_QUADRANT)).nullable().optional(),
+      note: z.string().trim().max(2000).optional(),
+    })
+    .refine((d) => d.dueAt !== undefined || d.quadrant !== undefined, { message: 'Choose a due date or a box to change' }),
+};
+const batchReassign = { body: z.object({ ids, field: z.string().trim().min(1).max(40), employeeId: id, note: z.string().trim().max(2000).optional() }) };
+const batchHold = { body: z.object({ ids, reason: z.string().trim().min(1, 'Say why they are on hold').max(500) }) };
 const estimates = { query: z.object({ ids: z.string().trim().min(1) }) };
 const start = { ...idParam, body: z.object({ dueAt: z.coerce.date(), note: z.string().trim().max(2000).optional() }) };
 const startMany = {
@@ -89,6 +115,7 @@ const edit = {
     title: z.string().trim().min(1).max(160).optional(),
     description: z.string().trim().max(5000).optional(),
     priority: z.enum(Object.values(TICKET_PRIORITY)).optional(),
+    quadrant: z.enum(Object.values(TICKET_QUADRANT)).nullable().optional(),
     clientName: z.string().trim().max(120).optional(),
     dueAt: z.coerce.date().optional(),
     note: z.string().trim().max(2000).optional(),
@@ -157,4 +184,4 @@ module.exports = {
   planList,
   planCreate,
   planUpdate,
-  stopRepeat: { params: z.object({ id }), body: z.object({ reason: z.string().trim().max(300).optional() }) }, idParam, advance, advanceMany, estimates, start, startMany, confirmHours, taskCalendar, raise, list, calendarList, note, requiredNote, reason, edit, reassign, comment, link, analysis, calendarDecision };
+  stopRepeat: { params: z.object({ id }), body: z.object({ reason: z.string().trim().max(300).optional() }) }, idParam, advance, advanceMany, batchEdit, batchReassign, batchHold, estimates, start, startMany, confirmHours, taskCalendar, raise, list, calendarList, note, requiredNote, reason, edit, reassign, comment, link, analysis, calendarDecision };

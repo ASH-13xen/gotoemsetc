@@ -204,6 +204,12 @@ module.exports = {
     TICKET_SUBMITTED: 'ticket_submitted',
     TICKET_OVERDUE: 'ticket_overdue',
     TICKET_COMMENT: 'ticket_comment',
+    // To-do lists (todo.service.js) — in-app only.
+    TODO_SHARED: 'todo_shared',
+    TODO_ASSIGNED: 'todo_assigned',
+    TODO_TO_VERIFY: 'todo_to_verify',
+    TODO_VERIFIED: 'todo_verified',
+    TODO_SENT_BACK: 'todo_sent_back',
     // Sent to the employee themself when HR/admin logs a "not informed"
     // warning against them on the daily attendance report — see
     // attendanceWarning.service.js#sendWarning.
@@ -789,6 +795,12 @@ module.exports = {
   // Simple and the older Story/Post/Reel only show tickets already made on them.
   TICKET_PIPELINE: { SIMPLE: 'simple', STORY: 'story', POST: 'post', REEL: 'reel', CUSTOM: 'custom', GENERAL: 'general', REEL2: 'reel_v2', POST2: 'post_v2', STORY2: 'story_v2' },
   TICKET_PRIORITY: { LOW: 'low', NORMAL: 'normal', HIGH: 'high', URGENT: 'urgent' },
+  // The Eisenhower matrix — important × urgent — chosen by hand when a ticket
+  // is raised or edited. Kept beside `priority`, which is still written to
+  // match (do → urgent, schedule → high, delegate → normal, later → low) so
+  // every older screen and report reads the same. Tickets from before have no
+  // quadrant; theirs is read from their priority (normal → not sorted).
+  TICKET_QUADRANT: { DO: 'do', SCHEDULE: 'schedule', DELEGATE: 'delegate', LATER: 'later' },
   // A ticket raised again automatically (models/TicketRepeat.js) until it is
   // stopped. Daily skips Sundays and company holidays; monthly and yearly keep
   // the date and skip a month (year) that hasn't got it.

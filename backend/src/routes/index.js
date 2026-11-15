@@ -106,6 +106,8 @@ router.use('/employee-tasks', requireFeature('LEGACY_TASKS'), employeeTaskRoutes
 router.use('/tickets', ticketRoutes);
 // Client work: monthly plans that make tickets, the work timer, the client value report.
 router.use('/client-work', clientWorkRoutes);
+// To-do lists — a host's lists, shared with members (todo.routes.js).
+router.use('/todos', require('./todo.routes'));
 // The Action centre's per-person "Acknowledge" (frontendall ActionCentre.tsx).
 router.use('/action-centre', actionCentreRoutes);
 // Client Management System — the client registry itself stays on

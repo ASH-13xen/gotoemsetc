@@ -1,5 +1,5 @@
 const { Schema, model } = require('mongoose');
-const { TICKET_PIPELINE, TICKET_PRIORITY, TICKET_STATUS } = require('../config/constants');
+const { TICKET_PIPELINE, TICKET_PRIORITY, TICKET_QUADRANT, TICKET_STATUS } = require('../config/constants');
 
 // A ticket — Task Management's unit of work (see services/ticket.service.js).
 // It is raised by someone for a person in their own box or below in the
@@ -35,6 +35,9 @@ const ticketSchema = new Schema(
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true },
     priority: { type: String, enum: Object.values(TICKET_PRIORITY), default: TICKET_PRIORITY.NORMAL },
+    // Important × urgent (constants TICKET_QUADRANT) — null on tickets from
+    // before it existed, whose box is read from `priority` instead.
+    quadrant: { type: String, enum: [...Object.values(TICKET_QUADRANT), null], default: null },
     dueAt: { type: Date, required: true },
     // Typed, since Client Management (and its client registry) is switched off.
     clientName: { type: String, trim: true },
