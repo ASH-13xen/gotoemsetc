@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueries } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, Clock3, Loader2, Pencil, Play, Plus, Square, Trash2, Users } from 'lucide-react'
@@ -12,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { confirmHours, errorMessage, listTickets, type PendingHours, type Ticket } from '@/api/tickets.api'
-import { OTHER_WORK, addTimeEntry, editTimeEntry, hm, removeTimeEntry, startTimer, stopTimer, todayKey, type OtherWork, type TimeEntry } from '@/api/work.api'
+import { OTHER_WORK, addTimeEntry, editTimeEntry, getTimeDay, hm, removeTimeEntry, startTimer, stopTimer, todayKey, type OtherWork, type TimeEntry } from '@/api/work.api'
 import { useTicketMeta } from '@/hooks/useTickets'
 import { usePendingHours, useTimeDay, useTimeTeam, useTimer, useWorkMutation } from '@/hooks/useWork'
 import { fmtDateTime } from '@/lib/ticketFormat'
@@ -26,19 +27,88 @@ const shiftDay = (key: string, n: number) => new Intl.DateTimeFormat('en-CA', { 
 // A wall-clock time on a day in India, as an instant.
 const atIst = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00+05:30`).toISOString()
 
-const SOURCE: Record<TimeEntry['source'], { label: string; cls: string }> = {
-  timer: { label: 'Timer', cls: 'bg-sky-500/12 text-sky-700' },
-  confirmed: { label: 'Handed on', cls: 'bg-emerald-500/12 text-emerald-700' },
-  shoot: { label: 'Shoot', cls: 'bg-blue-600/12 text-blue-700' },
-  meeting: { label: 'Meeting', cls: 'bg-zinc-900/10 text-zinc-800' },
-  manual: { label: 'Added', cls: 'bg-violet-500/12 text-violet-700' },
+const SOURCE: Record<TimeEntry['source'], { label: string; cls: string; edge: string }> = {
+  timer: { label: 'Timer', cls: 'bg-sky-500/12 text-sky-700', edge: '#0ea5e9' },
+  confirmed: { label: 'Handed on', cls: 'bg-emerald-500/12 text-emerald-700', edge: '#10b981' },
+  shoot: { label: 'Shoot', cls: 'bg-blue-600/12 text-blue-700', edge: '#2563eb' },
+  meeting: { label: 'Meeting', cls: 'bg-zinc-900/10 text-zinc-800', edge: '#3f3f46' },
+  manual: { label: 'Added', cls: 'bg-violet-500/12 text-violet-700', edge: '#8b5cf6' },
+}
+
+// Monday of a day's week, and the seven days from it.
+const mondayKey = (key: string) => {
+  const d = new Date(`${key}T12:00:00+05:30`)
+  const dow = (d.getUTCDay() + 6) % 7
+  return shiftDay(key, -dow)
+}
+const weekDays = (key: string) => Array.from({ length: 7 }, (_, i) => shiftDay(mondayKey(key), i))
+
+// The week at a glance: a day per button, its hours as a bar. Days ahead can't be opened.
+function WeekStrip({ day, onPick, own }: { day: string; onPick: (d: string) => void; own: boolean }) {
+  const today = todayKey()
+  const days = weekDays(day)
+  const totals = useQueries({
+    queries: days.map((d) => ({ queryKey: ['work', 'day', d, undefined], queryFn: () => getTimeDay({ date: d }), enabled: own && d <= today, staleTime: 60_000 })),
+  })
+  const mins = totals.map((q) => q.data?.totalMinutes ?? 0)
+  // On a phone the strip scrolls; keep the chosen day in sight.
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = strip.current
+    const on = box?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (box && on && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2)
+  }, [day])
+  const most = Math.max(480, ...mins)
+  const week = mins.reduce((a, b) => a + b, 0)
+  return (
+    <div ref={strip} className="relative flex items-stretch gap-1.5 overflow-x-auto rounded-2xl border border-border bg-card p-1.5">
+      {days.map((d, i) => {
+        const date = new Date(`${d}T12:00:00+05:30`)
+        const ahead = d > today
+        const on = d === day
+        return (
+          <button
+            key={d}
+            type="button"
+            disabled={ahead}
+            onClick={() => onPick(d)}
+            aria-pressed={on}
+            className={cn(
+              'grid grid-cols-1 min-w-[4.5rem] flex-1 gap-1 rounded-xl px-2 py-1.5 text-left transition disabled:cursor-default disabled:opacity-40',
+              on ? 'bg-primary text-primary-foreground shadow-sm' : 'hover:bg-secondary'
+            )}
+          >
+            <span className="flex items-baseline justify-between gap-1">
+              <span className={cn('text-[11px] font-bold uppercase', on ? 'opacity-85' : 'text-muted-foreground')}>{date.toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'short' })}</span>
+              <span className="text-sm font-black tabular-nums">{date.toLocaleDateString('en-IN', { timeZone: TZ, day: 'numeric' })}</span>
+            </span>
+            {own && (
+              <>
+                <span className={cn('h-1.5 overflow-hidden rounded-full', on ? 'bg-primary-foreground/25' : 'bg-secondary')}>
+                  <span className={cn('block h-full rounded-full', on ? 'bg-primary-foreground' : d === today ? 'bg-emerald-500' : 'bg-foreground/45')} style={{ width: `${Math.min(100, (mins[i] / most) * 100)}%` }} />
+                </span>
+                <span className={cn('font-mono text-[11px] tabular-nums', on ? 'opacity-90' : 'text-muted-foreground')}>{ahead ? '—' : hm(mins[i])}</span>
+              </>
+            )}
+            {d === today && !on && <span className="sr-only">today</span>}
+          </button>
+        )
+      })}
+      {own && (
+        <div className="grid grid-cols-1 min-w-[5.5rem] content-center rounded-xl bg-secondary/60 px-3 py-1.5 text-right">
+          <span className="text-[11px] font-bold text-muted-foreground uppercase">Week</span>
+          <span className="font-mono text-sm font-black tabular-nums">{hm(week)}</span>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function Panel({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="rounded-2xl bg-card p-5 ring-1 ring-border">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground">{title}</h2>
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">{title}</h2>
         {action}
       </div>
       {children}
@@ -86,11 +156,11 @@ function TimerCard() {
       ) : (
         <p className="mb-3 text-sm text-muted-foreground">Not running. Start it from a ticket, or for other work below. It stops by itself at lunch and at the end of your shift.</p>
       )}
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <div className="grid gap-1.5">
-          <Label>Other work</Label>
+      <Label className="mt-3 mb-1.5 block">Other work</Label>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex-[1_1_9rem]">
           <Select value={kind} onValueChange={(v) => setKind(v as OtherWork)}>
-            <SelectTrigger className="w-44">
+            <SelectTrigger className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -102,7 +172,7 @@ function TimerCard() {
             </SelectContent>
           </Select>
         </div>
-        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What is it? (optional)" className="min-w-0 flex-1" maxLength={300} />
+        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What is it? (optional)" className="min-w-[10rem] flex-[3_1_10rem]" maxLength={300} />
         <Button disabled={start.isPending} onClick={() => start.mutateAsync(undefined).then(() => setNote('')).catch((err) => toast.error(errorMessage(err, 'Could not start it')))}>
           <Play className="size-4" />
           {r ? 'Switch to this' : 'Start'}
@@ -120,7 +190,7 @@ function PendingRow({ p }: { p: PendingHours }) {
   const save = useWorkMutation(() => confirmHours(p._id, { minutes, reason: Math.abs(minutes - (p.estimateMinutes || 0)) >= 1 ? reason.trim() : undefined }))
   const changed = Math.abs(minutes - (p.estimateMinutes || 0)) >= 1
   return (
-    <div className="grid gap-3 rounded-xl p-4 ring-1 ring-border">
+    <div className="grid grid-cols-1 gap-3 rounded-xl p-4 ring-1 ring-border">
       <div className="flex flex-wrap items-baseline gap-2 text-sm">
         {p.ticket ? (
           <Link to={`/tickets/${p.ticket._id}`} className="font-bold hover:underline">
@@ -186,8 +256,8 @@ function EntryDialog({ day, employee, entry, open, onOpenChange }: { day: string
           <DialogTitle>{entry ? 'Correct this time' : 'Add time'}</DialogTitle>
           <DialogDescription>{dayLabel(day)} · the correction, who made it and why are kept with the entry.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3">
-          <div className="grid gap-1.5">
+        <div className="grid grid-cols-1 gap-3">
+          <div className="grid grid-cols-1 gap-1.5">
             <Label>On</Label>
             <Select value={kind} onValueChange={(v) => setKind(v as 'ticket' | OtherWork)}>
               <SelectTrigger className="w-full">
@@ -204,12 +274,12 @@ function EntryDialog({ day, employee, entry, open, onOpenChange }: { day: string
             </Select>
           </div>
           {kind === 'ticket' && (
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label>Ticket</Label>
               {entry?.ticket && ticketId === entry.ticket._id && <p className="text-sm font-medium">{entry.ticket.code} · {entry.ticket.title}</p>}
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title or TKT-…" />
               {found.length > 0 && (
-                <ul className="grid max-h-40 gap-1 overflow-y-auto rounded-lg p-1 ring-1 ring-border">
+                <ul className="grid grid-cols-1 max-h-40 gap-1 overflow-y-auto rounded-lg p-1 ring-1 ring-border">
                   {found.slice(0, 20).map((t) => (
                     <li key={t._id}>
                       <button type="button" onClick={() => setTicketId(t._id)} className={cn('w-full rounded-md px-2 py-1 text-left text-xs', ticketId === t._id ? 'bg-primary/10 font-bold' : 'hover:bg-secondary')}>
@@ -222,11 +292,11 @@ function EntryDialog({ day, employee, entry, open, onOpenChange }: { day: string
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label>From</Label>
               <Input type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5">
               <Label>To</Label>
               <Input type="time" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
@@ -274,7 +344,7 @@ function DayEntries({ day, employee }: { day: string; employee?: string }) {
   if (isLoading) return <Skeleton className="h-32 rounded-xl bg-secondary/50" />
   if (!data) return null
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       {employee && (
         <p className="text-sm">
           <b>{data.employee.name}</b>
@@ -284,11 +354,11 @@ function DayEntries({ day, employee }: { day: string; employee?: string }) {
       {data.entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No time on this day.</p>
       ) : (
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-1 gap-2">
           {data.entries.map((e) => (
-            <li key={e._id} className="grid gap-1 rounded-xl p-3 text-sm ring-1 ring-border">
+            <li key={e._id} className="grid grid-cols-1 gap-1 rounded-xl border border-border p-3 text-sm" style={{ boxShadow: `inset 3px 0 0 ${SOURCE[e.source]?.edge || 'transparent'}` }}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="w-36 shrink-0 font-mono text-xs text-muted-foreground">
+                <span className="w-full shrink-0 font-mono text-xs text-muted-foreground sm:w-32">
                   {timeOf(e.startedAt)} – {e.endedAt ? timeOf(e.endedAt) : 'now'}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium">
@@ -388,8 +458,8 @@ function TeamDay({ day, enabled }: { day: string; enabled: boolean }) {
   if (!enabled || !data || people.length === 0) return null
   return (
     <Panel title="Everyone's time" action={<span className="text-xs text-muted-foreground">{people.length} people</span>}>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <ul className="grid max-h-[480px] gap-1 overflow-y-auto">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <ul className="grid grid-cols-1 max-h-[480px] gap-1 overflow-y-auto">
           {people.map((p) => (
             <li key={p._id}>
               <button type="button" onClick={() => setWho(p._id)} className={cn('flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm', who === p._id ? 'bg-primary/10' : 'hover:bg-secondary')}>
@@ -411,6 +481,7 @@ export default function TimePage() {
   const day = params.get('day') || todayKey()
   const { data: pending } = usePendingHours()
   const { data: meta } = useTicketMeta()
+  const timer = useTimer()
   // A login with no employee record (the CEO, admin) has no time of its own — only its people's.
   const ownTime = Boolean(meta?.me.employeeId)
   const goDay = (d: string) => {
@@ -421,14 +492,23 @@ export default function TimePage() {
   return (
     <>
       <TicketNav />
-      <main className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto grid grid-cols-1 w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-muted-foreground">Client work</p>
+            <p className="text-xs font-semibold text-muted-foreground">Client work</p>
             <h1 className="text-2xl font-black tracking-tight">Time</h1>
-            <p className="text-sm text-muted-foreground">Hours are confirmed when you hand a step on. The timer is optional — when it ran, its time becomes the estimate.</p>
+            <p className="text-sm text-muted-foreground">
+              {[timer.data && ownTime ? `Today ${hm(timer.data.todayMinutes)}` : null, timer.data?.running ? 'timer running' : null, pending?.length ? `${pending.length} to confirm` : null].filter(Boolean).join(' · ') ||
+                'Hours are confirmed when you hand a step on.'}
+              {ownTime ? ' — the timer is optional; when it ran, its time becomes the estimate.' : ''}
+            </p>
           </div>
           <div className="flex items-center gap-1">
+            {day !== todayKey() && (
+              <Button size="sm" variant="ghost" onClick={() => goDay(todayKey())}>
+                Today
+              </Button>
+            )}
             <Button size="icon" variant="outline" onClick={() => goDay(shiftDay(day, -1))} aria-label="Day before">
               <ChevronLeft className="size-4" />
             </Button>
@@ -439,26 +519,33 @@ export default function TimePage() {
           </div>
         </div>
 
-        {ownTime ? (
-          <TimerCard />
-        ) : meta ? (
+        <WeekStrip day={day} onPick={goDay} own={ownTime} />
+
+        {!ownTime && meta ? (
           <p className="rounded-2xl bg-secondary/40 p-4 text-sm text-muted-foreground ring-1 ring-border">This login isn't linked to an employee record, so it has no time of its own — below is everyone's time.</p>
         ) : null}
 
-        {pending && pending.length > 0 && (
-          <Panel title="Hours to confirm" action={<span className="text-xs text-muted-foreground">left alone, they stand as estimated after three days</span>}>
-            <div className="grid gap-3">
-              {pending.map((p) => (
-                <PendingRow key={p._id} p={p} />
-              ))}
-            </div>
-          </Panel>
-        )}
-
         {ownTime && (
-          <Panel title={day === todayKey() ? 'Today' : dayLabel(day)} action={<Clock3 className="size-4 text-muted-foreground" />}>
-            <DayEntries day={day} />
-          </Panel>
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="grid grid-cols-1 min-w-0 flex-[999_1_520px] gap-4">
+              <Panel title={day === todayKey() ? 'Today' : dayLabel(day)} action={<Clock3 className="size-4 text-muted-foreground" />}>
+                <DayEntries day={day} />
+              </Panel>
+            </div>
+            <div className="grid grid-cols-1 min-w-0 flex-[1_1_340px] gap-4">
+              <TimerCard />
+              {pending && pending.length > 0 && (
+                <Panel title={`Hours to confirm · ${pending.length}`}>
+                  <p className="-mt-1 mb-3 text-xs text-muted-foreground">Left alone, they stand as estimated after three days.</p>
+                  <div className="grid grid-cols-1 gap-3">
+                    {pending.map((p) => (
+                      <PendingRow key={p._id} p={p} />
+                    ))}
+                  </div>
+                </Panel>
+              )}
+            </div>
+          </div>
         )}
 
         <TeamDay day={day} enabled={Boolean(meta?.me.seesEveryone)} />

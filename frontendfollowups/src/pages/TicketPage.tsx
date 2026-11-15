@@ -29,12 +29,13 @@ import {
   sendBackTicket,
   stopTicketRepeat,
   REPEAT_LABEL,
-  type Priority,
+  type Quadrant,
   type Ticket,
   type TicketRepeatInfo,
 } from '@/api/tickets.api'
 import { useTicket, useTicketMeta, useTicketMutation } from '@/hooks/useTickets'
-import { PRIORITY_LABEL, fmtDateTime, fmtDuration } from '@/lib/ticketFormat'
+import { fmtDateTime, fmtDuration } from '@/lib/ticketFormat'
+import { QuadrantPicker, quadrantLabel } from '@/components/tickets/Quadrant'
 import { ticketStub } from '@/lib/stubData'
 import { cn } from '@/lib/utils'
 
@@ -59,7 +60,7 @@ const toLocal = (iso: string) => {
 function EditDialog({ t, open, onOpenChange }: { t: Ticket; open: boolean; onOpenChange: (v: boolean) => void }) {
   const [title, setTitle] = useState(t.title)
   const [description, setDescription] = useState(t.description)
-  const [priority, setPriority] = useState<Priority>(t.priority)
+  const [quadrant, setQuadrant] = useState<Quadrant | null>(t.quadrant)
   const [clientName, setClientName] = useState(t.clientName)
   const [due, setDue] = useState(toLocal(t.dueAt))
   const [note, setNote] = useState('')
@@ -90,12 +91,9 @@ function EditDialog({ t, open, onOpenChange }: { t: Ticket; open: boolean; onOpe
               <Input value={clientName} onChange={(e) => setClientName(e.target.value)} />
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {(['low', 'normal', 'high', 'urgent'] as Priority[]).map((p) => (
-              <button key={p} type="button" onClick={() => setPriority(p)} className={cn('rounded-full px-3 py-1.5 text-xs font-bold ring-1', priority === p ? 'bg-foreground text-background ring-foreground' : 'ring-border')}>
-                {PRIORITY_LABEL[p]}
-              </button>
-            ))}
+          <div className="grid gap-1.5">
+            <Label>Matrix — important × urgent</Label>
+            <QuadrantPicker value={quadrant} onChange={setQuadrant} compact />
           </div>
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why the change? (optional, kept in the record)" rows={2} />
         </div>
@@ -107,7 +105,7 @@ function EditDialog({ t, open, onOpenChange }: { t: Ticket; open: boolean; onOpe
             disabled={save.isPending || !title.trim()}
             onClick={async () => {
               try {
-                await save.mutateAsync({ title, description, priority, clientName, dueAt: new Date(due).toISOString(), note: note || undefined })
+                await save.mutateAsync({ title, description, quadrant, clientName, dueAt: new Date(due).toISOString(), note: note || undefined })
                 toast.success('Saved')
                 onOpenChange(false)
               } catch (err) {
@@ -326,7 +324,7 @@ export default function TicketPage() {
                   ['Raised', fmtDateTime(t.createdAt)],
                   ['Due', fmtDateTime(t.dueAt)],
                   ['Pipeline', t.pipelineName],
-                  ['Priority', PRIORITY_LABEL[t.priority]],
+                  ['Matrix', quadrantLabel(t.quadrant)],
                   ['Team', t.team?.title || '—'],
                   ['Client', t.clientName || '—'],
                   ...(t.pipeline === 'general' ? [['Approver', t.approver?.name || t.raisedBy.name || '—']] : []),

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Camera, Clapperboard, Loader2, Lock, PauseCircle, Play, PlayCircle, Square, Unlock, UserRoundCog } from 'lucide-react'
@@ -13,7 +13,7 @@ import { hm, startTimer, stopTimer } from '@/api/work.api'
 import { useTicketMeta, useTicketMutation } from '@/hooks/useTickets'
 import { useTicketTime, useTimer, useWorkMutation } from '@/hooks/useWork'
 import { fade, fmtDateTime, inkOn } from '@/lib/ticketFormat'
-import { NoteDialog } from './TicketActions'
+import { NoteDialog, PRIMARY_EVENT } from './TicketActions'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const toLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -120,6 +120,16 @@ export function WorkStatus({ t }: { t: Ticket }) {
   const [dlg, setDlg] = useState<null | 'start' | 'resume'>(null)
   const pickUp = useTicketMutation(() => pickUpTicket(t._id))
   const resume = useTicketMutation((note: string) => resumeTicket(t._id, note || undefined))
+  // The A key: start a locked ticket, or pick one up from the editing lineup.
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== t._id || t.status !== 'open') return
+      if (t.locked && t.can.start) setDlg('start')
+      else if (t.can.pickUp) pickUp.mutateAsync(undefined).then(() => toast.success('It’s yours — editing has started')).catch((err) => toast.error(errorMessage(err, 'Could not pick it up')))
+    }
+    window.addEventListener(PRIMARY_EVENT, on)
+    return () => window.removeEventListener(PRIMARY_EVENT, on)
+  }, [t._id, t.status, t.locked, t.can.start, t.can.pickUp, pickUp])
   if (t.status !== 'open') return null
 
   if (t.locked) {

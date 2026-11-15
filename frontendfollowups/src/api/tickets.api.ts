@@ -15,6 +15,9 @@ export interface Person {
   name: string | null
 }
 export type Priority = 'low' | 'normal' | 'high' | 'urgent'
+// The Eisenhower matrix: important × urgent. Older tickets show the box their
+// priority meant (normal = not sorted, null).
+export type Quadrant = 'do' | 'schedule' | 'delegate' | 'later'
 export type TicketStatus = 'open' | 'completed' | 'rejected'
 
 export interface TrailStep {
@@ -75,6 +78,7 @@ export interface Ticket {
   title: string
   description: string
   priority: Priority
+  quadrant: Quadrant | null
   dueAt: string
   clientName: string
   pipeline: Pipeline
@@ -284,8 +288,13 @@ export interface RaiseInput {
   title: string
   description?: string
   priority?: Priority
+  // Chosen in the matrix; the priority is written to match.
+  quadrant?: Quadrant | null
   dueAt: string
   clientName?: string
+  // Reel/Post/Story for a client — counted in its month as an extra when the
+  // month has a plan.
+  client?: string
   pipeline: Pipeline
   // Raise a fresh copy every day/week/month/year until it's stopped.
   repeat?: TicketRepeatKind | 'none'
@@ -337,6 +346,21 @@ export interface Analysis {
 export type Scope = 'mine' | 'raised' | 'team' | 'all' | 'submitted' | 'to_start' | 'lineup'
 
 export const getMeta = async () => (await apiClient.get<TicketMeta>('/tickets/meta')).data
+// A page of light rows (no trail, links or record — open a ticket for those),
+// filtered by the server, soonest due first; `next` fetches the page after.
+export interface RowQuery {
+  scope: Scope
+  status?: string
+  lineup?: Lineup
+  q?: string
+  client?: string
+  kind?: string
+  due?: 'late' | 'today' | 'week'
+  quadrant?: Quadrant | 'none'
+  limit?: number
+}
+export const listTicketRows = async (params: RowQuery & { cursor?: string | null }) =>
+  (await apiClient.get<{ tickets: Ticket[]; next: string | null }>('/tickets', { params: { ...params, view: 'row', cursor: params.cursor || undefined } })).data
 export const listTickets = async (params: { scope: Scope; status?: string; q?: string; lineup?: Lineup }) =>
   (await apiClient.get<{ tickets: Ticket[] }>('/tickets', { params })).data.tickets
 export const getTicket = async (id: string) => (await apiClient.get<{ ticket: Ticket }>(`/tickets/${id}`)).data.ticket
@@ -357,7 +381,7 @@ export const advanceTicket = async (id: string, input: AdvanceInput | string = {
   (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/advance`, typeof input === 'string' ? { note: input || undefined } : input)).data.ticket
 export const sendBackTicket = async (id: string, note: string) => (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/send-back`, { note })).data.ticket
 export const rejectTicket = async (id: string, reason: string) => (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/reject`, { reason })).data.ticket
-export const editTicket = async (id: string, input: Partial<Pick<Ticket, 'title' | 'description' | 'priority' | 'clientName' | 'dueAt'>> & { note?: string }) =>
+export const editTicket = async (id: string, input: Partial<Pick<Ticket, 'title' | 'description' | 'priority' | 'quadrant' | 'clientName' | 'dueAt'>> & { note?: string }) =>
   (await apiClient.patch<{ ticket: Ticket }>(`/tickets/${id}`, input)).data.ticket
 export const reassignTicket = async (id: string, input: { field?: string; stepKey?: string; employeeId: string; note?: string }) =>
   (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/reassign`, input)).data.ticket
@@ -406,6 +430,18 @@ export interface PendingHours {
 export const startTicket = async (id: string, dueAt: string, note?: string) => (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/start`, { dueAt, note })).data.ticket
 export const startTickets = async (input: { ids?: string[]; dueAt?: string; items?: { id: string; dueAt: string }[] }) =>
   (await apiClient.post<{ tickets: Ticket[] }>('/tickets/start', input)).data.tickets
+// The same change to several tickets at once. Each is checked as if done on
+// its own; any that can't be changed come back in `skipped` with why.
+export interface BatchResult {
+  tickets: Ticket[]
+  skipped: { id: string; reason: string }[]
+}
+export const editTickets = async (input: { ids: string[]; dueAt?: string; quadrant?: Quadrant | null; note?: string }) => (await apiClient.post<BatchResult>('/tickets/batch/edit', input)).data
+export const reassignTickets = async (input: { ids: string[]; field: string; employeeId: string; note?: string }) => (await apiClient.post<BatchResult>('/tickets/batch/reassign', input)).data
+export const holdTickets = async (input: { ids: string[]; reason: string }) => (await apiClient.post<BatchResult>('/tickets/batch/hold', input)).data
+// The same, telling which (if any) couldn't be started and why.
+export const startTicketsReport = async (input: { ids?: string[]; dueAt?: string; items?: { id: string; dueAt: string }[] }) =>
+  (await apiClient.post<{ tickets: Ticket[]; skipped: { id: string; reason: string }[] }>('/tickets/start', input)).data
 export const pickUpTicket = async (id: string) => (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/pick-up`)).data.ticket
 export const holdTicket = async (id: string, reason: string) => (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/hold`, { reason })).data.ticket
 export const resumeTicket = async (id: string, note?: string) => (await apiClient.post<{ ticket: Ticket }>(`/tickets/${id}/resume`, { note })).data.ticket

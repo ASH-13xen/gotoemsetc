@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Link } from 'react-router-dom'
 import { Camera, Check, Loader2, Undo2, XCircle } from 'lucide-react'
@@ -8,6 +8,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { errorMessage, type Ticket } from '@/api/tickets.api'
 import { HandOverDialog } from './HandOverDialog'
 import { inkOn, tint } from '@/lib/ticketFormat'
+
+// "Do this ticket's main action" — sent by the A key with the ticket's id.
+export const PRIMARY_EVENT = 'tm:primary'
 
 // One dialog for every "do it, with a note" action — move forward, send
 // back, reject, review.
@@ -105,8 +108,18 @@ export function MoveButtons({
   ticket?: Ticket
 }) {
   const [dlg, setDlg] = useState<null | 'advance' | 'back' | 'reject'>(null)
-  if (!can.act) return null
   const viaShoot = Boolean(ticket?.isWork && ticket.next?.viaShoot)
+  // The A key on the Tickets page: this ticket's main action.
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== ticket?._id || !can.act) return
+      if (viaShoot) toast.info('This step is done through Shoots')
+      else setDlg('advance')
+    }
+    window.addEventListener(PRIMARY_EVENT, on)
+    return () => window.removeEventListener(PRIMARY_EVENT, on)
+  }, [ticket?._id, can.act, viaShoot])
+  if (!can.act) return null
   return (
     <div className="grid gap-3 rounded-2xl p-4 ring-1 ring-border" style={{ background: tint(nextColor, 0.08) }}>
       <div>

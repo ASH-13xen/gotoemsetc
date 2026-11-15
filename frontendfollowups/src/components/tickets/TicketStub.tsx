@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link, useHref } from 'react-router-dom'
 import { ArrowRight, CalendarClock, Clock, History, Lock, PauseCircle, User2 } from 'lucide-react'
-import type { Priority, TrailStep } from '@/api/tickets.api'
+import type { Priority, Quadrant, TrailStep } from '@/api/tickets.api'
 import { cn } from '@/lib/utils'
 import { PRIORITY_CLASS, PRIORITY_LABEL, dueText, fade, fmtDateTime, inkOn, tint } from '@/lib/ticketFormat'
+import { QuadrantBadge } from './Quadrant'
 import { StepTrail } from './StepTrail'
 import { QrCode } from './QrCode'
 
@@ -13,6 +14,8 @@ export interface StubData {
   title: string
   pipelineName: string
   priority?: Priority
+  // Important × urgent — shown in place of the priority when there is one.
+  quadrant?: Quadrant | null
   color: string
   stageLabel?: string
   trail: TrailStep[]
@@ -123,7 +126,9 @@ export function TicketStub({ d, to, hero = false, footer }: { d: StubData; to?: 
             {d.pipelineName}
             {d.auto ? ' · from the calendar' : ''}
           </span>
-          {d.priority && d.priority !== 'normal' && (
+          {d.quadrant ? (
+            <QuadrantBadge q={d.quadrant} />
+          ) : d.priority && d.priority !== 'normal' && (
             <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider', PRIORITY_CLASS[d.priority])}>{PRIORITY_LABEL[d.priority]}</span>
           )}
           <span className="ml-auto">

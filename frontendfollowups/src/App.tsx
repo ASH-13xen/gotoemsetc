@@ -15,6 +15,9 @@ import TimePage from '@/pages/TimePage'
 import ShootsPage from '@/pages/ShootsPage'
 import ValuePage from '@/pages/ValuePage'
 import { ClientMonthPage, ClientsPage } from '@/pages/ClientsPage'
+import CalendarPage from '@/pages/CalendarPage'
+import TodoPage from '@/pages/TodoPage'
+import MyWorkPage from '@/pages/MyWorkPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,9 +31,11 @@ interface AppProps {
   basename?: string
 }
 
-// Task Management — tickets (see backend services/ticket.service.js). The
-// old personal/team/event task screens were replaced; their records are
-// untouched in the database.
+// Task Management — tickets (see backend services/ticket.service.js), client
+// work, shoots, time and the calendar (the meetings week and the due-tickets
+// month, once the main app's Weekly and Task Calendars). The old
+// personal/team/event task screens were replaced; their records are untouched
+// in the database.
 export default function App({ basename }: AppProps = {}) {
   return (
     <ErrorBoundary>
@@ -39,10 +44,16 @@ export default function App({ basename }: AppProps = {}) {
           <BrowserRouter basename={basename}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
-              <Route path="/" element={<Navigate to="/tickets" replace />} />
+              {/* Task Management opens on My work. */}
+              <Route path="/" element={<Navigate to="/my-work" replace />} />
+              <Route path="/my-work" element={<RequireAuth><MyWorkPage /></RequireAuth>} />
 
               <Route path="/tickets" element={<RequireAuth><TicketsBoardPage /></RequireAuth>} />
               <Route path="/tickets/:id" element={<RequireAuth><TicketPage /></RequireAuth>} />
+              {/* Meetings by the week and due tickets by the month (?view=week|month). */}
+              <Route path="/calendar" element={<RequireAuth><CalendarPage /></RequireAuth>} />
+              {/* To-do lists — a host's lists, shared with members. */}
+              <Route path="/todos" element={<RequireAuth><TodoPage /></RequireAuth>} />
               <Route path="/calendar/items/:id" element={<RequireAuth><CalendarItemPage /></RequireAuth>} />
               <Route path="/calendar/stories/:id" element={<RequireAuth><StoriesPage /></RequireAuth>} />
               <Route path="/submitted" element={<RequireAuth><SubmittedPage /></RequireAuth>} />

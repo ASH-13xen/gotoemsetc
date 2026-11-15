@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '@/api/tickets.api'
 
 const KEY = ['tickets']
@@ -7,6 +7,17 @@ export const useTicketMeta = () => useQuery({ queryKey: [...KEY, 'meta'], queryF
 
 export const useTickets = (scope: api.Scope, status?: string, q?: string, enabled = true) =>
   useQuery({ queryKey: [...KEY, 'list', scope, status, q], queryFn: () => api.listTickets({ scope, status, q }), enabled, refetchInterval: 60_000 })
+
+// Tickets as light rows, a page of 50 at a time — the Tickets page and My work.
+export const useTicketRows = (q: api.RowQuery, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: [...KEY, 'rows', q],
+    queryFn: ({ pageParam }) => api.listTicketRows({ limit: 50, ...q, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next,
+    enabled,
+    refetchInterval: 60_000,
+  })
 
 // Locked tickets to start, or tickets waiting in a lineup (one, or any).
 export const useWorkList = (scope: 'to_start' | 'lineup', lineup?: api.Lineup, enabled = true) =>

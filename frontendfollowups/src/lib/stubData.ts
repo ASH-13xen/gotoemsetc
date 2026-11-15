@@ -8,6 +8,7 @@ export function ticketStub(t: Ticket): StubData {
     title: t.title,
     pipelineName: t.pipelineName,
     priority: t.priority,
+    quadrant: t.quadrant,
     color: t.color,
     stageLabel: t.stageLabel,
     trail: t.trail,

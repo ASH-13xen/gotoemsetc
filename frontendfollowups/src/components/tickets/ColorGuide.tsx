@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils'
 
 // What every colour means — read from the server, so it is always the
 // pipelines' own palette.
-export function ColorGuide({ meta }: { meta: TicketMeta }) {
-  const [open, setOpen] = useState(false)
+export function ColorGuide({ meta, startOpen = false }: { meta: TicketMeta; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen)
   return (
     <div className="rounded-2xl bg-card ring-1 ring-border">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left">
