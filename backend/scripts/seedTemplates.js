@@ -122,10 +122,11 @@ const templates = [
     title: 'Letter of Appointment',
     description: 'Formal appointment letter with compensation structure, issued at onboarding.',
     category: 'onboarding',
-    // .docx (via docxtemplater), not HTML->PDF — lets the signed copy be
-    // lightly edited afterward, and matches the styled Calibri/blue-heading
-    // template in templates/files/appointment-letter.docx.
-    templateType: 'docx',
+    // HTML -> PDF, like the others: the company's signature is placed and the
+    // employee can e-sign it (a signed copy is fingerprinted, never edited
+    // afterwards). The older Word layout is kept in templates/files.
+    templateType: 'html',
+    htmlFilePath: 'appointment-letter.html',
     docxFilePath: 'appointment-letter.docx',
     fields: [
       employeeName, employeeAddress, designation, workLocation, jobDescription,

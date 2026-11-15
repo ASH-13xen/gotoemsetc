@@ -45,13 +45,117 @@ async function generateHtmlPdf(employee, template, mergeData) {
   };
 }
 
-async function generateOne(employee, template, overrides) {
-  const mergeData = buildMergeData(template, employee, overrides);
+// A template with an HTML layout on file is made from it — a PDF the company
+// signs and the employee can e-sign — even where its record still says Word
+// (the appointment letter's did). Word is only for templates without one.
+async function hasHtmlLayout(template) {
+  if (template.templateType === 'html') return true;
+  if (!template.htmlFilePath) return false;
+  try {
+    await fs.access(path.join(env.templatesHtmlDir, template.htmlFilePath));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-  const fileFields =
-    template.templateType === 'html'
-      ? await generateHtmlPdf(employee, template, mergeData)
-      : await generateDocx(employee, template, mergeData);
+const fromRecord = (template, test) =>
+  (template.fields || []).some((f) => f.source !== 'manual' && f.source !== 'computed' && test(f.mapsTo || f.key));
+
+// The phone (or other device) they hold now, from HR Work → Devices — for the
+// hardware form's device fields, which used to come from the profile's old
+// inventory fields. Their newest handover first; a phone before anything else.
+async function heldDeviceInventory(employeeId) {
+  const DeviceAssignment = require('../models/DeviceAssignment');
+  // Populated below — loaded here so this never depends on what else is loaded.
+  require('../models/Device');
+  require('../models/DeviceCheck');
+  const held = await DeviceAssignment.find({ employee: employeeId, status: 'active' })
+    .sort({ assignedAt: -1 })
+    .populate('device', 'code kind brand model color imei1 serialNumber simProvider simNumber')
+    .populate('handoverCheck', 'parts')
+    .lean();
+  const a = held.find((x) => x.device?.kind === 'phone') || held.find((x) => x.device);
+  if (!a) return null;
+  const d = a.device;
+  const parts = a.handoverCheck?.parts || {};
+  const fitted = (key) => parts[key] != null && parts[key] !== 'missing';
+  const given = (re) => (a.accessories || []).some((x) => re.test(x.label || '') && (x.qty ?? 1) > (x.returnedQty ?? 0));
+  return {
+    deviceName: [[d.brand, d.model].filter(Boolean).join(' '), d.code ? `(${d.code})` : ''].filter(Boolean).join(' '),
+    imeiOrSerialNumber: d.imei1 || d.serialNumber || '',
+    deviceColor: d.color || '',
+    simProvider: d.simProvider || '',
+    simPhoneNumber: d.simNumber || '',
+    screenGuard: fitted('screenGuard') || given(/screen\s*guard|tempered|protector/i),
+    backCover: fitted('backCover') || given(/cover|case/i),
+    powerAdapter: given(/charger|adapter/i),
+    cable: given(/cable|cord/i),
+  };
+}
+
+const titleCase = (s) => String(s || '').toLowerCase().replace(/(^|[\s.'-])(\p{L})/gu, (_m, sep, c) => sep + c.toUpperCase());
+
+// Who they report to, from the Organisation chart: a team member's team head,
+// otherwise the nearest box above theirs with someone in it. With nobody above
+// (only vacant boxes), the old free-text value, else the vacant box's title
+// ("the CTO").
+async function reportingManagerFromChart(employee) {
+  const OrgNode = require('../models/OrgNode');
+  const Employee = require('../models/Employee');
+  const nodes = await OrgNode.find({}).select('title kind parent assignees isTeamHead').lean();
+  const byId = new Map(nodes.map((n) => [String(n._id), n]));
+  const me = String(employee._id);
+  const mine = nodes.filter((n) => n.kind !== 'team' && (n.assignees || []).some((x) => String(x) === me));
+  if (!mine.length) return employee.reportingManager || '';
+  const norm = (s) => String(s || '').trim().toUpperCase();
+  const own = mine.find((n) => norm(n.title) === norm(employee.designation)) || mine[0];
+  const others = (n) => (n.assignees || []).map(String).filter((x) => x !== me);
+  const namesOf = async (ids) => {
+    const people = await Employee.find({ _id: { $in: ids } }).select('firstName lastName').lean();
+    return people.map((p) => titleCase(`${p.firstName} ${p.lastName || ''}`.trim())).join(' and ');
+  };
+  let vacant = '';
+  let node = own;
+  for (let guard = 0; guard < 50; guard += 1) {
+    const parent = node.parent ? byId.get(String(node.parent)) : null;
+    if (!parent) break;
+    if (parent.kind === 'team') {
+      if (!(node === own && own.isTeamHead)) {
+        const ids = nodes.filter((n) => String(n.parent) === String(parent._id) && n.isTeamHead).flatMap(others);
+        if (ids.length) return namesOf(ids);
+      }
+    } else {
+      const ids = others(parent);
+      if (ids.length) return namesOf(ids);
+      if (!vacant && parent.parent) vacant = parent.title;
+    }
+    node = parent;
+  }
+  return employee.reportingManager || (vacant ? `the ${vacant}` : '');
+}
+
+// The record as the template reads it, with what now lives elsewhere filled in.
+async function subjectFor(employee, template) {
+  const needsDevice = fromRecord(template, (p) => p.startsWith('inventory.'));
+  const needsManager = fromRecord(template, (p) => p === 'reportingManager');
+  if (!needsDevice && !needsManager) return employee;
+  const subject = typeof employee.toObject === 'function' ? employee.toObject() : { ...employee };
+  if (needsDevice) {
+    const inventory = await heldDeviceInventory(subject._id);
+    if (inventory) subject.inventory = inventory;
+  }
+  if (needsManager) subject.reportingManager = await reportingManagerFromChart(subject);
+  return subject;
+}
+
+async function generateOne(employee, template, overrides) {
+  const subject = await subjectFor(employee, template);
+  const mergeData = buildMergeData(template, subject, overrides);
+
+  const fileFields = (await hasHtmlLayout(template))
+    ? await generateHtmlPdf(subject, template, mergeData)
+    : await generateDocx(subject, template, mergeData);
 
   return generatedDocumentRepository.create({
     employee: employee._id,
