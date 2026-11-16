@@ -210,6 +210,14 @@ module.exports = {
     TODO_TO_VERIFY: 'todo_to_verify',
     TODO_VERIFIED: 'todo_verified',
     TODO_SENT_BACK: 'todo_sent_back',
+    // The CMS (services/hub): the weekly list of the oldest open MOM points and requests.
+    HUB_OPEN_DIGEST: 'hub_open_digest',
+    // Something a client did in their portal: agreed to a MOM (or not), ticked off a point.
+    HUB_CLIENT_ACTION: 'hub_client_action',
+    // A client handed over to you as their point of contact — read its handover sheet.
+    HUB_HANDOVER: 'hub_handover',
+    // The client vault is locked (the server's key changed) — admin unlocks it with the recovery code.
+    HUB_VAULT_LOCKED: 'hub_vault_locked',
     // Sent to the employee themself when HR/admin logs a "not informed"
     // warning against them on the daily attendance report — see
     // attendanceWarning.service.js#sendWarning.
@@ -644,6 +652,39 @@ module.exports = {
   // ---------------------------------------------------------------------
   MEETING_STATUS: { SCHEDULED: 'scheduled', COMPLETED: 'completed', CANCELLED: 'cancelled' },
 
+  // The CMS (services/hub). A MOM point is ours (it becomes a ticket — a task,
+  // an extra reel/post/story, or one already open) or the client's (tracked
+  // in the CMS; the client marks it done in their portal later).
+  HUB_ITEM_OWNER: { US: 'us', CLIENT: 'client' },
+  HUB_ITEM_KIND: { TASK: 'task', CONTENT: 'content', EXISTING: 'existing' },
+  // How a client request reached us.
+  HUB_REQUEST_VIA: { WHATSAPP: 'whatsapp', CALL: 'call', EMAIL: 'email', MEETING: 'meeting', PORTAL: 'portal', OTHER: 'other' },
+  // Days before the posting date that a piece is due to be ready (the CMS
+  // calendar): reel 3, post 2, story 1 — the time the client needs to approve it.
+  HUB_LEAD_DAYS: { reels: 3, posts: 2, stories: 1, festiveStories: 1 },
+
+  // The client's vault (services/hub/vault.js): their logins and documents.
+  HUB_VAULT_KIND: { LOGIN: 'login', DOCUMENT: 'document' },
+  HUB_VAULT_PLATFORMS: ['instagram', 'facebook', 'meta_business', 'google', 'youtube', 'linkedin', 'website', 'email', 'other'],
+  HUB_VAULT_CATEGORIES: ['agreement', 'brand', 'access', 'other'],
+
+  // A new client's first steps (services/hub/onboarding.js). `who`: whose step
+  // it is — the client's show in their portal. `auto`: ticked by itself when
+  // the CMS can see it is done (a vault entry, a MOM, a month plan, the portal…).
+  HUB_ONBOARDING: [
+    { key: 'agreement', text: 'Agreement signed and in the vault', who: 'us', auto: 'agreement' },
+    { key: 'first_invoice', text: 'First invoice sent', who: 'us', auto: 'invoice' },
+    { key: 'kickoff', text: 'Kick-off meeting held, and its MOM written', who: 'us', auto: 'mom' },
+    { key: 'contacts', text: 'Their people noted, and our point of contact set', who: 'us', auto: 'contacts' },
+    { key: 'brand_kit', text: 'Brand kit shared — logo, colours, fonts', who: 'client', auto: 'brand' },
+    { key: 'instagram', text: 'Instagram login shared, or access given', who: 'client', auto: 'instagram' },
+    { key: 'facebook', text: 'Facebook page access given', who: 'client', auto: 'facebook' },
+    { key: 'meta_business', text: 'Us added to their Meta Business Suite', who: 'client' },
+    { key: 'first_month', text: 'First month planned', who: 'us', auto: 'month' },
+    { key: 'portal', text: 'Their portal set up, and its link sent to them', who: 'us', auto: 'portal' },
+    { key: 'whatsapp', text: 'WhatsApp group made', who: 'us' },
+  ],
+
   // What a MOM's "any more tasks required?" step can spawn. Personal/team
   // reuse EmployeeTask's existing creation paths untouched; pipeline is a
   // new, deliberately off-calendar tracked task — see
@@ -782,6 +823,10 @@ module.exports = {
     // The old personal/team/event task screens and their API, replaced by
     // tickets. Their records stay in the database, untouched.
     LEGACY_TASKS: false,
+    // The CMS — client files, meetings and MOMs, client requests (services/hub,
+    // routes/hub.routes.js). It works on the same clients, month plans and
+    // tickets as Task Management. The old Client Management above stays off.
+    CMS: true,
   },
 
   // ---------------------------------------------------------------------

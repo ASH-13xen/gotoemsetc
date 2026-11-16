@@ -72,6 +72,10 @@ function actorLabel(actor, ticket) {
       return 'Content Manager, Team Lead or CEO';
     case 'tl_ceo':
       return 'Team Lead or CEO';
+    case 'smm_or_cm':
+      return 'Social Media Manager or Content Manager';
+    case 'client':
+      return 'The client';
     case 'approver':
       return 'Approver';
     case 'raised_for':
@@ -96,7 +100,7 @@ function actorLabel(actor, ticket) {
 }
 
 function stepsFor(ticket) {
-  if (wp.isWorkPipeline(ticket.pipeline)) return wp.PIPELINES[ticket.pipeline].steps;
+  if (wp.isWorkPipeline(ticket.pipeline)) return wp.stepsOf(ticket);
   if (ticket.pipeline === P.SIMPLE) return SIMPLE_STEPS;
   if (ticket.pipeline === P.CUSTOM) {
     const custom = ticket.customSteps || [];
@@ -109,7 +113,7 @@ function stepsFor(ticket) {
 }
 
 function stepColor(ticket, key) {
-  if (wp.isWorkPipeline(ticket.pipeline)) return wp.PIPELINES[ticket.pipeline].steps.find((s) => s.key === key)?.color;
+  if (wp.isWorkPipeline(ticket.pipeline)) return wp.stepsOf(ticket).find((s) => s.key === key)?.color;
   if (ticket.pipeline === P.SIMPLE) return SIMPLE_COLORS[key];
   if (ticket.pipeline === P.CUSTOM) {
     if (key === 'created') return CMS_STAGE_COLORS.post.created;
@@ -119,7 +123,7 @@ function stepColor(ticket, key) {
 }
 
 function stepLabel(ticket, key) {
-  if (wp.isWorkPipeline(ticket.pipeline)) return wp.PIPELINES[ticket.pipeline].steps.find((s) => s.key === key)?.label || key;
+  if (wp.isWorkPipeline(ticket.pipeline)) return wp.stepsOf(ticket).find((s) => s.key === key)?.label || key;
   if (ticket.pipeline === P.CUSTOM) {
     if (key === 'created') return 'Raised';
     return (ticket.customSteps || []).find((s) => s.key === key)?.label || key;

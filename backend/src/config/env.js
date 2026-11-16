@@ -28,6 +28,15 @@ const allFrontendUrls = parseOrigins(process.env.ALL_FRONTEND_URL, 'http://local
 // own, later at sales.crm.gotofriend.in. Its own CORS group so it can be
 // pointed at a different origin without touching the internal apps' lists.
 const salesChatFrontendUrls = parseOrigins(process.env.SALES_CHAT_FRONTEND_URL, 'http://localhost:5177');
+// The client portal (frontendportal): each client on its own subdomain of
+// PORTAL_DOMAIN — countryrolls.gotofriend.in. PORTAL_FRONTEND_URL lists any
+// other origins it runs on (local development).
+const portalDomain = (process.env.PORTAL_DOMAIN || 'gotofriend.in').trim().toLowerCase();
+const portalFrontendUrls = parseOrigins(process.env.PORTAL_FRONTEND_URL, 'http://localhost:5194');
+// Exactly one label before the domain, over https: countryrolls.gotofriend.in —
+// never evil-gotofriend.in or gotofriend.in.evil.com.
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const portalOriginPattern = new RegExp(`^https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.${escapeRe(portalDomain)}$`);
 
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -47,6 +56,9 @@ const env = {
   followupsFrontendUrls,
   allFrontendUrls,
   salesChatFrontendUrls,
+  portalDomain,
+  portalFrontendUrls,
+  portalOriginPattern,
 
   mongodbUri: required('MONGODB_URI'),
 

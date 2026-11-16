@@ -62,7 +62,8 @@ function checkMinutes(minutes, est, reason) {
 // no reason before anything moves.
 async function beforeMove(user, ticket, step, ctx, chart, { minutes, reason } = {}) {
   const entries = [];
-  if (!step?.actor) return { entries };
+  // No hours for the client's steps — sending it, and their word on it.
+  if (!step?.actor || step.client) return { entries };
   if (ctx.natural && user.employeeLink) {
     const est = await estimate(user.employeeLink, ticket, step, chart);
     const { confirmed, changed } = checkMinutes(minutes, est.minutes, reason);
@@ -140,7 +141,8 @@ async function forStep(user, ticketId) {
   if (!ticket) throw ApiError.notFound('Ticket not found');
   const ctx = await ticketService().actingContext(user, ticket, chart);
   if (!ctx.canAct) throw ApiError.forbidden("This step isn't yours to complete");
-  if (!ctx.natural || !user.employeeLink) return { ticket: idOf(ticket._id), ask: false };
+  // (No hours for the client's steps.)
+  if (!ctx.natural || !user.employeeLink || ctx.step.client) return { ticket: idOf(ticket._id), ask: false };
   const est = await estimate(user.employeeLink, ticket, ctx.step, chart);
   return {
     ticket: idOf(ticket._id),

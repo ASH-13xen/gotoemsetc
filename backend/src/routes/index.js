@@ -64,6 +64,9 @@ router.use('/sales-chat', salesChatRoutes);
 // PublicUploadPage needs this to render doc type names for unauthenticated
 // applicants, so it must stay open rather than behind verifyToken.
 router.use('/config', configRoutes);
+// The client portal — each client's own login and tokens, never a staff
+// token, so it sits above verifyToken (portal.routes.js).
+router.use('/portal', require('./portal.routes'));
 
 // Everything below requires a valid JWT.
 router.use(verifyToken);
@@ -108,6 +111,8 @@ router.use('/tickets', ticketRoutes);
 router.use('/client-work', clientWorkRoutes);
 // To-do lists — a host's lists, shared with members (todo.routes.js).
 router.use('/todos', require('./todo.routes'));
+// The CMS — client files, meetings and MOMs, client requests, TAT (hub.routes.js).
+router.use('/hub', require('./hub.routes'));
 // The Action centre's per-person "Acknowledge" (frontendall ActionCentre.tsx).
 router.use('/action-centre', actionCentreRoutes);
 // Client Management System — the client registry itself stays on

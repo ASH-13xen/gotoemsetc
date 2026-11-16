@@ -26,6 +26,9 @@ app.use(
       ...env.followupsFrontendUrls,
       ...env.allFrontendUrls,
       ...env.salesChatFrontendUrls,
+      // The client portal: every client's own subdomain, and local development.
+      ...env.portalFrontendUrls,
+      env.portalOriginPattern,
     ],
   })
 );

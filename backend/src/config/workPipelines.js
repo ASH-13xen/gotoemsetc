@@ -17,8 +17,16 @@
 //              contentManager, smm
 //   raised_for / approver — General: the person doing it; whoever approves
 //              (chosen when raising, else the raiser)
-// The CEO and admin may complete any step (as today); client approval
-// steps come later — the Team Lead or CEO approves in the client's place.
+//   smm_or_cm — the ticket's Social Media Manager or its Content Manager
+//   client   — the client, in their portal (services/portal); or our people
+//              recording the client's word given elsewhere (the SMM, the
+//              Content Manager, the Team Lead, the CEO)
+// The CEO and admin may complete any step (as today).
+//
+// Client approval, as the old Client Management had it: reels, posts and
+// festive stories go to the client after the TL/CEO approves them; daily
+// stories don't. The client's changes send the piece back to its maker, so
+// the Content Manager and the TL approve it again on its way back out.
 
 const COLOR = {
   // A ticket's type — its colour when made.
@@ -33,8 +41,8 @@ const COLOR = {
   workDone: '#22c55e', // green
   cmApproved: '#800000', // maroon
   leadApproved: '#1e3a8a', // dark blue
-  clientTransfer: '#8fdc35', // toxic frog — later
-  clientApproved: '#a855f7', // purple — later
+  clientTransfer: '#8fdc35', // toxic frog — sent to the client
+  clientApproved: '#a855f7', // purple — approved by the client
   scheduled: '#007fff', // azure blue
   uploaded: '#e6d9b8', // cream
   // Overrides.
@@ -46,6 +54,14 @@ const COLOR = {
 const PLANNER = { type: 'planner' };
 const TL_CEO = { type: 'tl_ceo' };
 const as = (field) => ({ type: 'assignment', field });
+
+// Sent with the link to what the client sees; approved in their portal.
+// (`client`: a step about the client — no hours, and changes asked at it go
+// back past it to the maker.)
+const CLIENT_STEPS = [
+  { key: 'sent_to_client', label: 'Sent to client', actor: { type: 'smm_or_cm' }, color: COLOR.clientTransfer, needsLink: true, client: true },
+  { key: 'client_approved', label: 'Approved by client', actor: { type: 'client' }, color: COLOR.clientApproved, approval: true, client: true, lineupAfter: 'calendar' },
+];
 
 const CALENDAR_STEPS = [
   { key: 'scheduled', label: 'Scheduled', actor: as('contentManager'), color: COLOR.scheduled, needsDate: true },
@@ -74,7 +90,8 @@ const PIPELINES = {
       { key: 'data_transferred', label: 'Data transferred', actor: as('shooter'), color: COLOR.dataTransfer, needsLink: true, lineupAfter: 'editing' },
       { key: 'edited', label: 'Edited', actor: as('editor'), color: COLOR.workDone },
       { key: 'cm_approved', label: 'Approved by Content Manager', actor: as('contentManager'), color: COLOR.cmApproved, approval: true },
-      { key: 'lead_approved', label: 'Approved by TL/CEO', actor: TL_CEO, color: COLOR.leadApproved, approval: true, lineupAfter: 'calendar' },
+      { key: 'lead_approved', label: 'Approved by TL/CEO', actor: TL_CEO, color: COLOR.leadApproved, approval: true },
+      ...CLIENT_STEPS,
       ...CALENDAR_STEPS,
     ],
   },
@@ -86,7 +103,8 @@ const PIPELINES = {
       { key: 'created', label: 'Task created', actor: null, color: COLOR.post },
       { key: 'designed', label: 'Designed', actor: as('designer'), color: COLOR.workDone },
       { key: 'smm_approved', label: 'Approved by Social Media Manager', actor: as('smm'), color: COLOR.cmApproved, approval: true },
-      { key: 'lead_approved', label: 'Approved by TL/CEO', actor: TL_CEO, color: COLOR.leadApproved, approval: true, lineupAfter: 'calendar' },
+      { key: 'lead_approved', label: 'Approved by TL/CEO', actor: TL_CEO, color: COLOR.leadApproved, approval: true },
+      ...CLIENT_STEPS,
       ...CALENDAR_STEPS,
     ],
   },
@@ -133,4 +151,18 @@ const ROLE_LABEL = {
   smm: 'Social Media Manager',
 };
 
-module.exports = { COLOR, PIPELINES, LINEUPS, ROLE_LABEL, isWorkPipeline: (key) => Boolean(PIPELINES[key]) };
+// A festive story goes to the client, as festive pieces always did; a daily
+// story doesn't.
+const FESTIVE_STORY_STEPS = (() => {
+  const steps = PIPELINES.story_v2.steps;
+  const lead = steps.findIndex((s) => s.key === 'lead_approved');
+  return [...steps.slice(0, lead), { ...steps[lead], lineupAfter: undefined }, ...CLIENT_STEPS, ...steps.slice(lead + 1)];
+})();
+
+// The steps a ticket follows (its pipeline's — a festive story's own).
+function stepsOf(ticket) {
+  if (ticket?.pipeline === 'story_v2' && ticket?.deliverable?.type === 'festiveStories') return FESTIVE_STORY_STEPS;
+  return PIPELINES[ticket?.pipeline]?.steps || [];
+}
+
+module.exports = { COLOR, PIPELINES, LINEUPS, ROLE_LABEL, CLIENT_STEPS, stepsOf, isWorkPipeline: (key) => Boolean(PIPELINES[key]) };

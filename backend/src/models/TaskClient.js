@@ -80,6 +80,68 @@ const taskClientSchema = new Schema(
     // isn't started from the last one on the 1st.
     workPaused: { type: Boolean, default: false },
 
+    // The CMS (services/hub). The team in the Organisation chart that looks
+    // after this client — who sees its file. Unset, the team on its latest
+    // month plan stands in. Each change is kept in orgTeamHistory.
+    orgTeam: { type: Schema.Types.ObjectId, ref: 'OrgNode', default: null },
+    orgTeamHistory: [
+      {
+        _id: false,
+        team: { type: Schema.Types.ObjectId, ref: 'OrgNode', default: null },
+        teamName: { type: String, trim: true },
+        startedAt: { type: Date, required: true },
+        endedAt: { type: Date, default: null },
+        changedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+      },
+    ],
+    // Our point of contact for the client. Unset, the month plan's Content
+    // Manager stands in.
+    pointOfContact: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+
+    // A new client's first steps (services/hub/onboarding.js; the template is
+    // HUB_ONBOARDING). Started by hand — the clients from before it have none.
+    onboarding: {
+      type: new Schema(
+        {
+          startedAt: { type: Date, required: true },
+          startedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+          items: [
+            new Schema(
+              {
+                key: { type: String, trim: true }, // the template's; none for one added by hand
+                text: { type: String, required: true, trim: true },
+                who: { type: String, enum: ['us', 'client'], default: 'us' },
+                doneAt: { type: Date, default: null },
+                doneBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+                doneByName: { type: String, trim: true }, // the client's name when ticked in their portal
+                note: { type: String, trim: true },
+                skipped: { type: Boolean, default: false }, // not needed for this client
+              },
+              { _id: true }
+            ),
+          ],
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+
+    // Every handover of the client to a new point of contact, with when the
+    // new person read the handover sheet (services/hub/handover.js).
+    handovers: [
+      new Schema(
+        {
+          at: { type: Date, required: true },
+          from: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
+          to: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
+          by: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+          note: { type: String, trim: true },
+          readAt: { type: Date, default: null },
+        },
+        { _id: true }
+      ),
+    ],
+
     isDeleted: { type: Boolean, default: false },
   },
   { timestamps: true }

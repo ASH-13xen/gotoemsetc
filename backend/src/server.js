@@ -18,6 +18,7 @@ const overtimeRequestJob = require('./jobs/overtimeRequest.job');
 const ticketOverdueJob = require('./jobs/ticketOverdue.job');
 const deviceCheckJob = require('./jobs/deviceCheck.job');
 const clientWorkJob = require('./jobs/clientWork.job');
+const hubJob = require('./jobs/hub.job');
 
 async function main() {
   await connectDb();
@@ -32,6 +33,10 @@ async function main() {
   if (FEATURES.TASK_MANAGEMENT) clientWorkJob.start();
   cmsMonthCloseJob.start();
   if (FEATURES.CLIENT_MANAGEMENT) meetingReminderJob.start();
+  if (FEATURES.CMS) {
+    hubJob.start();
+    require('./services/hub/vaultCrypto').checkAtStart();
+  }
   monthlyBillCycleJob.start();
   reimbursementPaymentReminderJob.start();
   invoiceGenerationJob.start();

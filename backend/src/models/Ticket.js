@@ -28,6 +28,26 @@ const linkSchema = new Schema(
   { _id: true }
 );
 
+// What goes out with a reel, post or story (the CMS's post sheet).
+const postSchema = new Schema(
+  {
+    caption: { type: String, trim: true },
+    hashtags: { type: String, trim: true },
+    audio: { type: String, trim: true },
+    collabs: { type: String, trim: true },
+    tags: { type: String, trim: true },
+    location: { type: String, trim: true },
+    platforms: [{ type: String, trim: true }],
+    coverUrl: { type: String, trim: true },
+    mediaUrl: { type: String, trim: true },
+    firstComment: { type: String, trim: true },
+    notes: { type: String, trim: true },
+    updatedAt: { type: Date },
+    updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  },
+  { _id: false }
+);
+
 const ticketSchema = new Schema(
   {
     // TKT-0001 — sequential, never reused.
@@ -76,11 +96,27 @@ const ticketSchema = new Schema(
     parkNote: { type: String, trim: true },
     // The posting date, once scheduled.
     scheduledFor: { type: Date, default: null },
+    // The CMS calendar (services/hub/calendar.js): when this reel, post or
+    // story is planned to go out. Set on the calendar from the start, and by
+    // the Scheduled step when it is reached — one date both apps show. The
+    // due date follows it (minus the lead days) unless it was set by hand.
+    postAt: { type: Date, default: null, index: true },
+    dueSetByHand: { type: Boolean, default: false },
+    // What goes out with it: the post sheet.
+    post: { type: postSchema, default: null },
     customSteps: [customStepSchema],
 
     // A client's deliverable (services/clientWork.service.js): made from the
     // client's month — "Reel 3 of November" — and counted against it.
     client: { type: Schema.Types.ObjectId, ref: 'TaskClient', default: null, index: true },
+    // Where it came from in the CMS: a point in a meeting's MOM, or a client
+    // request. Its status is read from this ticket — never copied.
+    origin: {
+      kind: { type: String, enum: ['mom', 'request', null], default: null },
+      meeting: { type: Schema.Types.ObjectId, ref: 'Meeting', default: null },
+      momItem: { type: Schema.Types.ObjectId, ref: 'MomItem', default: null },
+      request: { type: Schema.Types.ObjectId, ref: 'ClientRequest', default: null },
+    },
     deliverable: {
       clientMonth: { type: Schema.Types.ObjectId, ref: 'ClientMonth', default: null },
       month: { type: String }, // "2026-11"

@@ -357,7 +357,7 @@ async function saveMonth(user, clientId, month, input = {}) {
 }
 
 // One ticket of a month: the type's `index`-th, locked, with its people.
-async function makeTicket(user, client, cm, type, index, chart, { extra = false } = {}) {
+async function makeTicket(user, client, cm, type, index, chart, { extra = false, origin = null } = {}) {
   const today = istParts(new Date());
   const { year, month } = cw.parseMonth(cm.month);
   const fromDay = today.year === year && today.month === month ? today.day : 1;
@@ -383,7 +383,7 @@ async function makeTicket(user, client, cm, type, index, chart, { extra = false 
     bare: true,
     locked: true,
     chart,
-    extra: { client: client._id, deliverable: { clientMonth: cm._id, month: cm.month, type: type.key, index, ...(extra ? { extra: true } : {}) } },
+    extra: { client: client._id, deliverable: { clientMonth: cm._id, month: cm.month, type: type.key, index, ...(extra ? { extra: true } : {}) }, ...(origin ? { origin } : {}) },
   });
   return { _id: idOf(ticket._id), type: type.key, raisedFor: idOf(ticket.raisedFor) };
 }
@@ -492,6 +492,13 @@ async function generate(user, clientId, month) {
 // One more ticket of a type, by hand, beyond the month's count — "9 of 8
 // reels". The plan's count stays as it is.
 async function addExtra(user, clientId, month, type) {
+  const { client, key } = await addExtraTicket(user, clientId, month, type);
+  return { ...(await detail(user, client._id, key)), result: { created: 1, removed: 0 } };
+}
+
+// The extra ticket itself — also made from a MOM point or a client request
+// in the CMS (services/hub), which passes where it came from (`origin`).
+async function addExtraTicket(user, clientId, month, type, { origin = null } = {}) {
   if (!canPlan(user)) throw ApiError.forbidden('Only HR, the CEO and admin make a client’s tickets');
   const key = checkMonth(month);
   if (key > cw.currentMonthKey()) throw ApiError.badRequest('Extra tickets are made once the month has started');
@@ -506,9 +513,9 @@ async function addExtra(user, clientId, month, type) {
   // The next number after every one made, so no two share a title.
   const index = Math.max(0, ...same.map((t) => t.deliverable.index || 0)) + 1;
   const chart = await org.loadChart();
-  const made = await makeTicket(user, client, cm, kind, index, chart, { extra: true });
+  const made = await makeTicket(user, client, cm, kind, index, chart, { extra: true, origin });
   await notifyMade(client, cm, [made]).catch((err) => logger.error({ err }, 'Client work notification failed'));
-  return { ...(await detail(user, client._id, key)), result: { created: 1, removed: 0 } };
+  return { client, cm, key, made };
 }
 
 // ---------------------------------------------------------------- adding a client
@@ -618,4 +625,4 @@ async function carryOver(now = new Date()) {
   return late.length;
 }
 
-module.exports = { cards, detail, saveMonth, sync, generate, addExtra, addClient, setPaused, rollMonth, carryOver, canPlan, canSeeMoney, canSeeTime };
+module.exports = { cards, detail, saveMonth, sync, generate, addExtra, addExtraTicket, addClient, setPaused, rollMonth, carryOver, canPlan, canSeeMoney, canSeeTime };

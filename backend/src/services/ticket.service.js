@@ -121,6 +121,17 @@ async function actorsFor(ticket, step, chart) {
     if (ticket.approverUser) return { employeeIds: [], userIds: [idOf(ticket.approverUser)], fallback: null };
     return { employeeIds: ticket.raisedByEmployee ? [idOf(ticket.raisedByEmployee)] : [], userIds: [idOf(ticket.raisedBy)], fallback: null };
   }
+  // Sending to the client: the ticket's SMM or its Content Manager (the team's).
+  const smmAndCms = () =>
+    [ticket.smm, ticket.assignments?.smm, ticket.assignments?.contentManager, ...(ticket.team ? org.roleHolders(chart, ticket.team, org.TEAM_ROLE.CONTENT_MANAGER) : [])].filter(Boolean).map(idOf);
+  if (actor.type === 'smm_or_cm') return { employeeIds: [...new Set(smmAndCms())], userIds: [], fallback: null };
+  // The client's word: given in their portal (services/portal), or recorded by
+  // our people when given elsewhere — the SMM, Content Manager, Team Lead, CEO.
+  if (actor.type === 'client') {
+    const leads = await org.teamLeads(chart);
+    const ceo = await org.ceoAndAdmin(chart, { includeAdmin: false });
+    return { employeeIds: [...new Set([...smmAndCms(), ...leads.employeeIds, ...ceo.employeeIds])], userIds: [...new Set([...leads.userIds, ...ceo.userIds])], fallback: null };
+  }
   // Work pipelines: the team's Content Manager (planner only), the Team Lead, the CEO.
   if (actor.type === 'planner' || actor.type === 'tl_ceo') {
     const leads = await org.teamLeads(chart);
@@ -191,7 +202,9 @@ async function actingContext(user, ticket, chart) {
   // scheduling it: that step can be done while it waits there, by its Content
   // Manager, the team's, the Team Lead, the CEO or admin.
   const parked = parkedNow(ticket);
-  const scheduling = parked === 'calendar' && Boolean(step.needsDate);
+  // (Approved by the TL/CEO before the client steps existed: still in the
+  // calendar lineup, it can be sent to the client from there.)
+  const scheduling = parked === 'calendar' && (Boolean(step.needsDate) || step.key === 'sent_to_client');
   if (parked && !scheduling) return { canAct: false };
   const actors = await actorsFor(ticket, step, chart);
   const managing = scheduling && !isIn(user, actors) && !seesEveryone(user) && managesTicket(user, ticket, chart);
@@ -210,6 +223,8 @@ async function actingContext(user, ticket, chart) {
   } else if (actors.fallback && !(actors.fallback === 'Team Lead' && hasRole(user, USER_ROLES.TEAM_LEAD))) {
     actingAs = `${postLabel(user, chart)} (for the vacant ${actors.fallback})`;
   }
+  // Recording the client's answer, given to us outside their portal.
+  if (step.actor?.type === 'client' && !force) actingAs = 'On the client’s word';
   return { canAct: true, actors, step, natural, actingAs, onBehalfOf };
 }
 
@@ -375,9 +390,11 @@ async function toRows(user, tickets, chart) {
       lineupLabel: parked ? wp.LINEUPS[parked]?.label || null : null,
       parkNote: t.parkNote || '',
       scheduledFor: t.scheduledFor || null,
+      origin: originOf(t),
+      postAt: t.postAt || null,
       approver: null,
       people: {},
-      next: nextStep ? { key: nextStep.key, needsDate: Boolean(nextStep.needsDate), needsLink: Boolean(nextStep.needsLink), approval: Boolean(nextStep.approval), viaShoot: Boolean(nextStep.viaShoot) } : null,
+      next: nextStep ? { key: nextStep.key, needsDate: Boolean(nextStep.needsDate), needsLink: Boolean(nextStep.needsLink), approval: Boolean(nextStep.approval), viaShoot: Boolean(nextStep.viaShoot), client: Boolean(nextStep.client) } : null,
       can: canFor(user, t, chart, ctx, now),
       actingAs: ctx.canAct ? ctx.actingAs : null,
       repeat: null,
@@ -455,6 +472,10 @@ async function toView(user, ticket, chart, { withRecord = false } = {}) {
     lineupLabel: parkedNow(ticket, now) ? wp.LINEUPS[parkedNow(ticket, now)]?.label || null : null,
     parkNote: ticket.parkNote || '',
     scheduledFor: ticket.scheduledFor || null,
+    origin: originOf(ticket),
+    postAt: ticket.postAt || null,
+    dueSetByHand: Boolean(ticket.dueSetByHand),
+    post: ticket.post || null,
     approver: ticket.approver
       ? { _id: idOf(ticket.approver), name: nameOf(people.get(idOf(ticket.approver))) }
       : ticket.approverUser
@@ -464,7 +485,7 @@ async function toView(user, ticket, chart, { withRecord = false } = {}) {
     next: (() => {
       const st = steps[nextIdx];
       if (!isOpen(ticket) || !st) return null;
-      return { key: st.key, needsDate: Boolean(st.needsDate), needsLink: Boolean(st.needsLink), approval: Boolean(st.approval), viaShoot: Boolean(st.viaShoot) };
+      return { key: st.key, needsDate: Boolean(st.needsDate), needsLink: Boolean(st.needsLink), approval: Boolean(st.approval), viaShoot: Boolean(st.viaShoot), client: Boolean(st.client) };
     })(),
     can: canFor(user, ticket, chart, ctx, now),
     actingAs: ctx.canAct ? ctx.actingAs : null,
@@ -797,6 +818,14 @@ function cleanAssignments(pipeline, a = {}) {
 // A reel, post or story raised for a client counts in that client's month as
 // an extra — as the "+ Reel" button on the client's month makes one — when the
 // month of its due date has a plan; otherwise it is only linked to the client.
+// Where a ticket came from in the CMS — a MOM point or a client request —
+// so Task Management can link back to it.
+function originOf(t) {
+  const o = t.origin;
+  if (!o?.kind) return null;
+  return { kind: o.kind, meeting: o.meeting ? idOf(o.meeting) : null, momItem: o.momItem ? idOf(o.momItem) : null, request: o.request ? idOf(o.request) : null };
+}
+
 async function clientLink(clientId, pipeline, dueAt) {
   const TaskClient = require('../models/TaskClient');
   const ClientMonth = require('../models/ClientMonth');
@@ -1046,7 +1075,7 @@ function arrival(ticket, step, { when = null } = {}) {
   if (!wp.isWorkPipeline(ticket.pipeline)) return {};
   if (step.needsDate) {
     const later = when && when > new Date();
-    return { scheduledFor: when, parkedIn: later ? 'posting' : null, parkedUntil: later ? when : null };
+    return { scheduledFor: when, postAt: when, parkedIn: later ? 'posting' : null, parkedUntil: later ? when : null };
   }
   return { parkedIn: step.lineupAfter || null, parkedUntil: null };
 }
@@ -1064,7 +1093,7 @@ async function noteParked(moved, user) {
 
 // `viaShoot`: the shoot service completing a shoot step. `hours`: what the
 // person confirmed for their step (ticketHours.service.js).
-async function advance(user, id, { note, date, link, minutes, reason } = {}, { viaShoot = false } = {}) {
+async function advance(user, id, { note, date, link, minutes, reason } = {}, { viaShoot = false, actingAs = null } = {}) {
   const chart = await org.loadChart();
   const ticket = await loadOr404(id);
   const ctx = await actingContext(user, ticket, chart);
@@ -1086,7 +1115,7 @@ async function advance(user, id, { note, date, link, minutes, reason } = {}, { v
     moved = await Ticket.findById(moved._id);
   }
   await record(moved, restart ? EV.RESTARTED : EV.ADVANCED, user, {
-    actingAs: ctx.actingAs,
+    actingAs: actingAs || ctx.actingAs,
     onBehalfOf: ctx.onBehalfOf,
     fromStage: ticket.stage,
     toStage: moved.stage,
@@ -1132,7 +1161,7 @@ async function advance(user, id, { note, date, link, minutes, reason } = {}, { v
   return toView(user, moved, chart);
 }
 
-async function sendBack(user, id, { note }) {
+async function sendBack(user, id, { note }, { actingAs = null } = {}) {
   const chart = await org.loadChart();
   const ticket = await loadOr404(id);
   const ctx = await actingContext(user, ticket, chart);
@@ -1144,17 +1173,12 @@ async function sendBack(user, id, { note }) {
   const now = new Date();
   const steps = pipe.stepsFor(ticket);
   const fromColor = pipe.colorFor(ticket, now);
-  let target = idx - 1;
-  if (wp.isWorkPipeline(ticket.pipeline)) {
-    // Changes asked at an approval go back to the last piece of work, not to
-    // the approval before it.
-    let w = idx;
-    while (w > 0 && (steps[w].approval || steps[w].viaShoot)) w -= 1;
-    target = Math.max(0, w - 1);
-  }
+  // Changes asked at an approval go back to the last piece of work, not to
+  // the approval before it.
+  const target = sendBackTarget(ticket, steps, idx);
   const moved = await applyMove(ticket, { stage: steps[target].key, isSentBack: true, parkedIn: null, parkedUntil: null }, { 'metrics.reverts': 1 });
   await record(moved, EV.SENT_BACK, user, {
-    actingAs: ctx.actingAs,
+    actingAs: actingAs || ctx.actingAs,
     onBehalfOf: ctx.onBehalfOf,
     fromStage: ticket.stage,
     toStage: moved.stage,
@@ -1166,6 +1190,59 @@ async function sendBack(user, id, { note }) {
   });
   await notifyWaiting(moved, chart, user.id, NT.TICKET_SENT_BACK, `Ticket ${codeOf(moved.number)} was sent back to you`, `"${moved.title}" needs "${pipe.stepLabel(moved, pipe.nextStep(moved)?.key)}" redone: ${note.trim()}`);
   return toView(user, moved, chart);
+}
+
+// Where changes asked at a step go: back to the last piece of work, past the
+// approvals, the shoot and the client's steps (on a work pipeline).
+function sendBackTarget(ticket, steps, idx) {
+  if (!wp.isWorkPipeline(ticket.pipeline)) return idx - 1;
+  let w = idx;
+  while (w > 0 && (steps[w].approval || steps[w].viaShoot || steps[w].client)) w -= 1;
+  return Math.max(0, w - 1);
+}
+
+// The client's word, from their portal (services/portal/data.js) — there is
+// no login of ours behind it. Approved: on to the calendar lineup, to be
+// scheduled. Changes: back to the maker, so the Content Manager and the TL
+// approve it again before it is sent again. `name`: who it was, on the shared
+// login.
+async function clientDecision(clientId, id, { approve, note, name }) {
+  const chart = await org.loadChart();
+  const ticket = await Ticket.findById(id);
+  if (!ticket || idOf(ticket.client) !== idOf(clientId)) throw ApiError.notFound('Not found');
+  const step = isOpen(ticket) && !ticket.locked ? pipe.nextStep(ticket) : null;
+  if (step?.actor?.type !== 'client' || parkedNow(ticket)) throw ApiError.conflict('This is no longer waiting for you — refresh to see where it is');
+  const said = String(note || '').trim().slice(0, 2000);
+  if (!approve && !said) throw ApiError.badRequest('Say what you would like changed');
+  const who = String(name || '').trim().slice(0, 80);
+  const byName = `${who || 'The client'} (client)`;
+  const now = new Date();
+  const fromColor = pipe.colorFor(ticket, now);
+  const steps = pipe.stepsFor(ticket);
+  const idx = pipe.currentIndex(ticket);
+  const moved = approve
+    ? await applyMove(ticket, { stage: step.key, isSentBack: false, ...arrival(ticket, step) })
+    : await applyMove(ticket, { stage: steps[sendBackTarget(ticket, steps, idx)].key, isSentBack: true, parkedIn: null, parkedUntil: null }, { 'metrics.reverts': 1 });
+  await record(moved, approve ? EV.ADVANCED : EV.SENT_BACK, null, {
+    byName,
+    actingAs: 'The client · in their portal',
+    fromStage: ticket.stage,
+    toStage: moved.stage,
+    fromLabel: pipe.stepLabel(ticket, ticket.stage),
+    toLabel: pipe.stepLabel(moved, moved.stage),
+    fromColor,
+    toColor: pipe.colorFor(moved, now),
+    note: said,
+    meta: { viaPortal: true },
+  });
+  const code = codeOf(moved.number);
+  if (approve) {
+    await noteParked(moved, null);
+    await notifyWaiting(moved, chart, null, NT.HUB_CLIENT_ACTION, `The client approved ${code}`, `${who || 'The client'} approved "${moved.title}"${said ? `: ${said}` : ''} — it is ready to schedule.`);
+  } else {
+    await notifyWaiting(moved, chart, null, NT.TICKET_SENT_BACK, `The client asked for changes on ${code}`, `${who || 'The client'} on "${moved.title}": ${said}`);
+  }
+  return moved;
 }
 
 async function reject(user, id, { reason }) {
@@ -1429,6 +1506,7 @@ async function edit(user, id, input) {
   if (input.dueAt !== undefined && new Date(input.dueAt).getTime() !== new Date(ticket.dueAt).getTime()) {
     dueChange = { field: 'Due', from: ticket.dueAt, to: new Date(input.dueAt) };
     set.dueAt = new Date(input.dueAt);
+    set.dueSetByHand = true;
     // A new due date starts the overdue clock again.
     if (new Date(input.dueAt) > new Date()) set.overdueAt = null;
   }
@@ -1780,6 +1858,7 @@ module.exports = {
   raise,
   advance,
   sendBack,
+  clientDecision,
   reject,
   edit,
   reassign,

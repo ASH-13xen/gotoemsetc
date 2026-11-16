@@ -13,6 +13,31 @@ const momSchema = new Schema(
     actionItems: [{ type: String, trim: true }],
     writtenBy: { type: Schema.Types.ObjectId, ref: 'User' },
     writtenAt: { type: Date },
+    // The CMS's MOM (services/hub/meetings.js). `summary` holds what was
+    // discussed; the action points are MomItem records of their own.
+    clientPresent: [{ type: String, trim: true }],
+    // Points still open from earlier MOMs, as they stood when this one was
+    // written — each MOM opens with them, so none drops off.
+    carried: [
+      {
+        _id: false,
+        item: { type: Schema.Types.ObjectId, ref: 'MomItem' },
+        text: { type: String, trim: true },
+        state: { type: String, trim: true },
+        ageDays: { type: Number },
+        note: { type: String, trim: true },
+      },
+    ],
+    editedAt: { type: Date },
+    editedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    // The client's word on it, from their portal: agreed, or what they see
+    // differently — and who said so (the portal login is shared).
+    ack: {
+      at: { type: Date },
+      name: { type: String, trim: true },
+      agreed: { type: Boolean },
+      note: { type: String, trim: true },
+    },
   },
   { _id: false }
 );
@@ -63,6 +88,15 @@ const meetingSchema = new Schema(
     isLogged: { type: Boolean, default: false },
 
     meetingType: { type: String, enum: Object.values(MEETING_TYPE), required: true },
+    // The CMS: what it is about, how long it is, the client's people, and
+    // the block it put on our attendees' Weekly Calendars.
+    title: { type: String, trim: true },
+    durationMin: { type: Number, default: 60 },
+    clientAttendees: [{ type: String, trim: true }],
+    weeklyEvent: { type: Schema.Types.ObjectId, ref: 'WeeklyEvent', default: null },
+    calendarNote: { type: String, trim: true },
+    // Booked or logged in the CMS — its late-MOM reminder is the CMS's (jobs/hub.job.js).
+    hub: { type: Boolean, default: false },
     location: { type: String, trim: true },
     meetingLink: { type: String, trim: true },
 
