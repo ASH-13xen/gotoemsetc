@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ClientName, CmsLink, CmsOrigin } from '@/components/tickets/CmsLinks'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ArrowLeft, ExternalLink, Link2, Loader2, Pencil, Repeat2, Send, ShieldCheck, UserRoundCog } from 'lucide-react'
@@ -315,10 +316,40 @@ export default function TicketPage() {
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
           <div className="grid min-w-0 grid-cols-1 gap-6">
+            {t.post && (t.post.caption || t.post.hashtags) && (
+              <Panel title="What goes out with it">
+                {t.post.caption && <p className="text-sm whitespace-pre-wrap">{t.post.caption}</p>}
+                {t.post.hashtags && <p className="mt-2 text-sm text-primary">{t.post.hashtags}</p>}
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  {(
+                    [
+                      ['Audio', t.post.audio],
+                      ['Collaborators', t.post.collabs],
+                      ['Tagged', t.post.tags],
+                      ['Location', t.post.location],
+                      ['Platforms', (t.post.platforms || []).join(', ')],
+                    ] as [string, string | undefined][]
+                  )
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <div key={k}>
+                        <dt className="font-semibold tracking-wider text-muted-foreground uppercase">{k}</dt>
+                        <dd className="mt-0.5 font-medium">{v}</dd>
+                      </div>
+                    ))}
+                </dl>
+                {t.client && (
+                  <CmsLink to={`/cms/clients/${t.client}?tab=calendar`} className="mt-3 inline-flex text-xs font-semibold text-primary hover:underline">
+                    Edit it in the CMS →
+                  </CmsLink>
+                )}
+              </Panel>
+            )}
             <Panel title="Details">
+              <CmsOrigin t={t} className="mb-3" />
               {t.description ? <p className="whitespace-pre-wrap text-sm leading-relaxed">{t.description}</p> : <p className="text-sm text-muted-foreground">No details given.</p>}
               <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-                {[
+                {([
                   ['Raised by', t.raisedBy.name],
                   ['For', `${t.raisedFor.name || '—'}${t.raisedFor.designation ? ` · ${t.raisedFor.designation}` : ''}`],
                   ['Raised', fmtDateTime(t.createdAt)],
@@ -326,14 +357,14 @@ export default function TicketPage() {
                   ['Pipeline', t.pipelineName],
                   ['Matrix', quadrantLabel(t.quadrant)],
                   ['Team', t.team?.title || '—'],
-                  ['Client', t.clientName || '—'],
+                  ['Client', t.clientName ? <ClientName t={t} /> : '—'],
                   ...(t.pipeline === 'general' ? [['Approver', t.approver?.name || t.raisedBy.name || '—']] : []),
-                  ...(t.scheduledFor ? [['Posting', fmtDateTime(t.scheduledFor)]] : []),
+                  ...(t.postAt || t.scheduledFor ? [['Posting', fmtDateTime((t.postAt || t.scheduledFor)!)]] : []),
                   ...(t.carriedOver ? [['Carried over', `From ${t.deliverable?.month || 'last month'}`]] : []),
                   ...(t.completedAt ? [['Completed', fmtDateTime(t.completedAt)]] : []),
                   ...(t.rejectedAt ? [['Rejected', fmtDateTime(t.rejectedAt)]] : []),
                   ['Times sent back', String(t.metrics.reverts)],
-                ].map(([k, v]) => (
+                ] as [string, ReactNode][]).map(([k, v]) => (
                   <div key={k}>
                     <dt className="font-semibold uppercase tracking-wider text-muted-foreground">{k}</dt>
                     <dd className="mt-0.5 font-medium text-foreground">{v}</dd>

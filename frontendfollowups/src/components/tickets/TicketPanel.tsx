@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ClientName, CmsOrigin } from './CmsLinks'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, ExternalLink, Loader2 } from 'lucide-react'
@@ -72,7 +73,7 @@ export function TicketPanel({
         {t.clientName && (
           <>
             <span>·</span>
-            <span className="font-semibold text-foreground/80">{t.clientName}</span>
+            <ClientName t={t} className="font-semibold text-foreground/80" />
           </>
         )}
         <span className="ml-auto">{nav}</span>
@@ -83,6 +84,7 @@ export function TicketPanel({
         <p className={cn('mt-1 text-sm text-muted-foreground', t.isOverdue && t.status === 'open' && 'font-semibold text-red-700')}>
           {t.status === 'open' ? (t.locked ? 'Due at the month’s end until it is started' : dueText(t.dueAt)) : t.status === 'completed' ? `Completed ${t.completedAt ? fmtDateTime(t.completedAt) : ''}` : 'Rejected'}
         </p>
+        <CmsOrigin t={t} className="mt-2" />
       </div>
 
       <div className="grid gap-2">

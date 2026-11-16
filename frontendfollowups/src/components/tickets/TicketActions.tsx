@@ -109,6 +109,8 @@ export function MoveButtons({
 }) {
   const [dlg, setDlg] = useState<null | 'advance' | 'back' | 'reject'>(null)
   const viaShoot = Boolean(ticket?.isWork && ticket.next?.viaShoot)
+  // The client's answer: given in their portal, or told to us and noted here.
+  const clientWord = Boolean(ticket?.isWork && ticket.next?.client && ticket.next.approval)
   // The A key on the Tickets page: this ticket's main action.
   useEffect(() => {
     const on = (e: Event) => {
@@ -128,6 +130,7 @@ export function MoveButtons({
           Next: <span className="font-semibold text-foreground">{nextStepLabel}</span>
           {actingAs ? ` — you're acting as ${actingAs}` : ''}
         </p>
+        {clientWord && <p className="mt-1 text-xs text-muted-foreground">The client answers in their portal. When they tell you instead — on a call, on WhatsApp — note it here.</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {viaShoot ? (
@@ -140,13 +143,13 @@ export function MoveButtons({
         ) : (
           <Button onClick={() => setDlg('advance')} className="bg-none shadow-none" style={{ background: nextColor || undefined, color: inkOn(nextColor) }}>
             <Check className="size-4" />
-            Mark “{nextStepLabel}”
+            {clientWord ? 'The client approved it' : `Mark “${nextStepLabel}”`}
           </Button>
         )}
         {can.sendBack && (
           <Button variant="outline" onClick={() => setDlg('back')} className="text-pink-700">
             <Undo2 className="size-4" />
-            Send back
+            {clientWord ? 'The client wants changes' : 'Send back'}
           </Button>
         )}
         <Button variant="outline" onClick={() => setDlg('reject')} className="text-red-600">
@@ -169,10 +172,10 @@ export function MoveButtons({
       <NoteDialog
         open={dlg === 'back'}
         onOpenChange={(v) => setDlg(v ? 'back' : null)}
-        title="Send it back a step"
-        description="It turns pink and goes back to whoever did the last step. The revert, and why, stays in the record."
+        title={clientWord ? 'The client wants changes' : 'Send it back a step'}
+        description={clientWord ? 'It goes back to its maker; the CM and the TL approve it again before it is sent again. Their changes stay in the record.' : 'It turns pink and goes back to whoever did the last step. The revert, and why, stays in the record.'}
         required={sendBackRequired}
-        placeholder="What needs redoing?"
+        placeholder={clientWord ? 'The changes they asked for' : 'What needs redoing?'}
         confirmLabel="Send back"
         onConfirm={onSendBack}
       />

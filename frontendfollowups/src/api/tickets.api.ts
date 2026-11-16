@@ -136,8 +136,15 @@ export interface Ticket {
   scheduledFor?: string | null
   approver?: (Person & { userId?: string }) | null
   people?: Partial<Record<WorkRole, Person>>
-  next?: { key: string; needsDate: boolean; needsLink: boolean; approval: boolean; viaShoot: boolean } | null
+  next?: { key: string; needsDate: boolean; needsLink: boolean; approval: boolean; viaShoot: boolean; client?: boolean } | null
   client?: string | null
+  // Where it came from in the CMS — a MOM point or a client request.
+  origin?: { kind: 'mom' | 'request'; meeting: string | null; momItem: string | null; request: string | null } | null
+  // When it goes out — set on the CMS calendar, or by the Scheduled step.
+  postAt?: string | null
+  dueSetByHand?: boolean
+  // What goes out with it (the CMS's post sheet).
+  post?: { caption?: string; hashtags?: string; audio?: string; collabs?: string; tags?: string; location?: string; platforms?: string[]; mediaUrl?: string; coverUrl?: string; firstComment?: string; notes?: string } | null
   deliverable?: { clientMonth: string | null; month: string | null; type: string | null; index: number | null; removed?: boolean } | null
   carriedOver?: boolean
   // Raised by a repeat — how it repeats, whether it still does, who may stop it.

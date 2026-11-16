@@ -16,6 +16,14 @@ import { fade, fmtDateTime, inkOn } from '@/lib/ticketFormat'
 import { NoteDialog, PRIMARY_EVENT } from './TicketActions'
 
 const pad = (n: number) => String(n).padStart(2, '0')
+// When it has a posting date (the CMS calendar), it is due this many days
+// before it, at the end of the working day — the time the client needs.
+const LEAD_DAYS: Record<string, number> = { reels: 3, posts: 2, stories: 1, festiveStories: 1 }
+function dueBeforePosting(t: Ticket) {
+  const d = new Date(new Date(t.postAt!).getTime() - (LEAD_DAYS[t.deliverable?.type || ''] ?? 2) * 86_400_000)
+  d.setHours(18, 30, 0, 0)
+  return d
+}
 const toLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -71,7 +79,7 @@ export function PersonPicker({ people, value, onChange, placeholder = 'Choose a 
 // ---- Start work (a locked ticket from a client's plan) ----------------------------------
 
 export function StartWorkDialog({ t, open, onOpenChange }: { t: Ticket; open: boolean; onOpenChange: (v: boolean) => void }) {
-  const [due, setDue] = useState(() => toLocal(new Date(t.dueAt)))
+  const [due, setDue] = useState(() => toLocal(t.postAt ? dueBeforePosting(t) : new Date(t.dueAt)))
   const [note, setNote] = useState('')
   const start = useTicketMutation(() => startTicket(t._id, new Date(due).toISOString(), note.trim() || undefined))
   return (
@@ -85,6 +93,11 @@ export function StartWorkDialog({ t, open, onOpenChange }: { t: Ticket; open: bo
           <div className="grid gap-1.5">
             <Label>Due</Label>
             <DateTimePicker value={due} onChange={setDue} />
+            {t.postAt && (
+              <p className="text-[11px] text-muted-foreground">
+                Goes out {new Date(t.postAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })} (the CMS calendar) — due {LEAD_DAYS[t.deliverable?.type || ''] ?? 2} days before, so the client can approve it.
+              </p>
+            )}
           </div>
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional note — kept in the record" rows={2} />
         </div>

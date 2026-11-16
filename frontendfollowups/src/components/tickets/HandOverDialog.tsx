@@ -97,6 +97,7 @@ export function HoursCheck({
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
+const toLocalTime = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 const localNow = (plusDays = 1) => {
   const d = new Date(Date.now() + plusDays * 86_400_000)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T10:00`
@@ -109,7 +110,8 @@ export function HandOverDialog({ t, open, onOpenChange }: { t: Ticket; open: boo
   const [minutes, setMinutes] = useState(0)
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
-  const [date, setDate] = useState(localNow())
+  // The posting date planned on the CMS calendar, when there is one.
+  const [date, setDate] = useState(() => (t.postAt ? toLocalTime(new Date(t.postAt)) : localNow()))
   const [link, setLink] = useState('')
   const move = useTicketMutation((input: Parameters<typeof advanceTicket>[1]) => advanceTicket(t._id, input))
   const next = t.next
@@ -147,7 +149,11 @@ export function HandOverDialog({ t, open, onOpenChange }: { t: Ticket; open: boo
           <Loader2 className="size-5 animate-spin text-muted-foreground" />
         ) : (
           <div className="grid gap-4">
-            {est.ask ? (
+            {next?.client ? (
+              <p className="rounded-xl bg-secondary/40 p-3 text-sm text-muted-foreground ring-1 ring-border">
+                {next.key === 'sent_to_client' ? 'The client sees it in their portal — with the caption from its post details — and approves it or asks for changes. No hours for this step.' : 'Noted as the client’s word, given to you. No hours for this step.'}
+              </p>
+            ) : est.ask ? (
               <HoursCheck estimate={est.minutes || 0} minutes={minutes} setMinutes={setMinutes} reason={reason} setReason={setReason} since={est.since} approval={est.approval} />
             ) : (
               <p className="rounded-xl bg-secondary/40 p-3 text-sm text-muted-foreground ring-1 ring-border">
@@ -163,12 +169,14 @@ export function HandOverDialog({ t, open, onOpenChange }: { t: Ticket; open: boo
             )}
             {next?.needsLink && (
               <div className="grid gap-1.5">
-                <Label>Link</Label>
+                <Label>{next.key === 'sent_to_client' ? 'The link to what the client sees' : 'Link'}</Label>
                 <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" />
-                <p className="text-[11px] text-muted-foreground">{next.key === 'uploaded' ? 'Where it was posted.' : 'Where the footage now is (Drive folder).'}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {next.key === 'uploaded' ? 'Where it was posted.' : next.key === 'sent_to_client' ? 'A Drive file (shared as “anyone with the link”), a YouTube link, or a picture or video link — it plays right in their portal.' : 'Where the footage now is (Drive folder).'}
+                </p>
               </div>
             )}
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional note — kept in the record" rows={2} />
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={next?.key === 'sent_to_client' ? 'A note for the client — they see it (optional)' : 'Optional note — kept in the record'} rows={2} />
           </div>
         )}
         <DialogFooter>

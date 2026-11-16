@@ -38,7 +38,8 @@ export function columnOf(t: Ticket): ColumnKey {
   if (PLAN.has(key)) return 'plan'
   if (SHOOT.has(key) || t.next?.viaShoot) return 'shoot'
   if (POST.has(key)) return 'post'
-  if (t.next?.approval) return 'review'
+  // Approvals — the client's too (sending it to them, and their answer).
+  if (t.next?.approval || t.next?.client) return 'review'
   return 'make'
 }
 const order = (k: ColumnKey) => COLUMNS.findIndex((c) => c.key === k)
