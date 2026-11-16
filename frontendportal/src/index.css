@@ -1,0 +1,112 @@
+@import 'tailwindcss';
+
+/* Every client's portal is the same set of screens; its look is these
+   variables, set from the client's theme when the portal loads
+   (src/lib/theme.ts). Utilities like bg-brand and text-ink read them. */
+:root {
+  --brand: #2563eb;
+  --brand-ink: #ffffff;
+  --accent: #f59e0b;
+  --accent-ink: #111111;
+  --bg: #f7f5f2;
+  --surface: #ffffff;
+  --text: #1c1917;
+  --radius: 14px;
+  --font-heading: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-page: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--text);
+  --color-muted: color-mix(in srgb, var(--text) 62%, transparent);
+  --color-line: color-mix(in srgb, var(--text) 12%, transparent);
+  --color-wash: color-mix(in srgb, var(--brand) 9%, var(--surface));
+  --radius-card: var(--radius);
+  --font-heading: var(--font-heading);
+  --font-body: var(--font-body);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  border-radius: var(--radius);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: calc(var(--radius) * 0.75);
+  font-weight: 700;
+  font-size: 0.875rem;
+  transition: filter 0.15s, transform 0.15s;
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.btn-brand {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.btn-brand:hover {
+  filter: brightness(1.06);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+}
+.btn-ghost:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.field {
+  width: 100%;
+  border-radius: calc(var(--radius) * 0.6);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.6rem 0.75rem;
+  font-size: 0.95rem;
+  outline: none;
+}
+.field:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.eyebrow {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+}
