@@ -189,20 +189,25 @@ export default function App() {
                   </RequireAuth>
                 }
               />
+              {/* The CMS: client files, meetings and MOMs, client requests, TAT
+                  — on the same clients and tickets as Task Management. Each
+                  person sees their team's clients (the server decides). */}
               <Route
-                path="/sales/*"
+                path="/cms/*"
                 element={
                   <RequireAuth>
-                    <RequireFeature feature="CLIENT_MANAGEMENT">
-                      <ShellLayout section="Client Management">
+                    <RequireFeature feature="CMS">
+                      <ShellLayout section="CMS" wide>
                         <Suspense fallback={<RemoteFallback />}>
-                          <RemoteSales basename="/sales" />
+                          <RemoteSales basename="/cms" />
                         </Suspense>
                       </ShellLayout>
                     </RequireFeature>
                   </RequireAuth>
                 }
               />
+              {/* The old Client Management's address. */}
+              <Route path="/sales/*" element={<Moved from="/sales" to="/cms" />} />
               {/* Task Management: tickets, client work, shoots, time and the
                   calendar. Open to everyone — the calendar is everyone's. */}
               <Route

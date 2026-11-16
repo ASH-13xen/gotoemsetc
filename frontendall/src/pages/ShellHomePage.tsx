@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 
 const SECTIONS = [
   { to: '/ems', title: 'Employee Management (EMS)', description: 'Manage employee directories, tracks attendance, review profiles, and view incoming applicant files.' },
-  { to: '/sales', title: 'Client Management', description: 'Client registry, plans, and a month-by-month content calendar for posts, reels, and stories.' },
+  { to: '/cms', title: 'CMS', description: 'Every client’s file — contacts, our team, this month’s work — with meetings and MOMs, client requests and TAT.' },
   { to: '/tasks', title: 'Task Management', description: 'Tickets, client work, shoots, time and the calendar — meetings by the week and tickets by their due day.' },
   { to: '/events', title: 'Event Management', description: 'Company events, team responsibilities, and post-event summaries.' },
 ]

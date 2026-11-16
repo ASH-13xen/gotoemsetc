@@ -13,7 +13,7 @@ export interface AuthUser {
   postRoles?: string[]
   access?: string[]
   displayName?: string
-  features?: { TASK_MANAGEMENT?: boolean; CLIENT_MANAGEMENT?: boolean }
+  features?: { TASK_MANAGEMENT?: boolean; CLIENT_MANAGEMENT?: boolean; CMS?: boolean }
 }
 
 export interface LoginInput {

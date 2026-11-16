@@ -76,9 +76,8 @@ export function ShellLayout({
     // (the week of meetings everyone plans in, and tickets by due date), all
     // in one place. Everyone has it, as everyone had the Weekly Calendar.
     { to: "/tasks", label: "Task Management", icon: LayoutList },
-    ...(featureOn(user, "CLIENT_MANAGEMENT")
-      ? [{ to: "/sales", label: "Client Management", icon: Briefcase }]
-      : []),
+    // The CMS — clients, meetings and MOMs, requests, TAT.
+    ...(featureOn(user, "CMS") ? [{ to: "/cms", label: "CMS", icon: Briefcase }] : []),
     ...(can(user, "hrms") ? [{ to: "/hr", label: "HR Work", icon: ClipboardList }] : []),
     ...(can(user, "operations") ? [{ to: "/operations", label: "Operations", icon: Wrench }] : []),
     ...(can(user, "finance") ? [{ to: "/finance", label: "Finance", icon: Wallet }] : []),

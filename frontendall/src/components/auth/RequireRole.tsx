@@ -16,7 +16,7 @@ export function RequireAccess({ access, children }: { access: AccessKey; childre
 }
 
 // Whole sections switched off for now (Task Management, Client Management).
-export function RequireFeature({ feature, children }: { feature: 'TASK_MANAGEMENT' | 'CLIENT_MANAGEMENT'; children: ReactNode }) {
+export function RequireFeature({ feature, children }: { feature: 'TASK_MANAGEMENT' | 'CLIENT_MANAGEMENT' | 'CMS'; children: ReactNode }) {
   const { user, token, isReady } = useAuth()
   if (!isReady) return null
   if (!token) return <Navigate to="/login" replace />

@@ -19,7 +19,7 @@ export interface StoredUser {
   displayName?: string
   // Works from home by default — a working day with no scans is Work From Home.
   worksFromHome?: boolean
-  features?: { TASK_MANAGEMENT?: boolean; CLIENT_MANAGEMENT?: boolean }
+  features?: { TASK_MANAGEMENT?: boolean; CLIENT_MANAGEMENT?: boolean; CMS?: boolean }
 }
 
 export function getToken(): string | null {

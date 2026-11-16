@@ -20,7 +20,7 @@ export function ShellNav() {
   const links = [
     { to: "/", label: "Home", end: true },
     { to: "/ems", label: "EMS" },
-    ...(featureOn(user, "CLIENT_MANAGEMENT") ? [{ to: "/sales", label: "Sales" }] : []),
+    ...(featureOn(user, "CMS") ? [{ to: "/cms", label: "CMS" }] : []),
     ...(featureOn(user, "TASK_MANAGEMENT")
       ? [
           { to: "/tasks", label: "Task Management" },

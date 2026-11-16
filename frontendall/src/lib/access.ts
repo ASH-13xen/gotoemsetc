@@ -34,6 +34,6 @@ export function hasRole(user: StoredUser | null | undefined, ...roles: string[])
 }
 
 // Whole sections switched off for now (backend constants.js FEATURES).
-export function featureOn(user: StoredUser | null | undefined, feature: 'TASK_MANAGEMENT' | 'CLIENT_MANAGEMENT'): boolean {
+export function featureOn(user: StoredUser | null | undefined, feature: 'TASK_MANAGEMENT' | 'CLIENT_MANAGEMENT' | 'CMS'): boolean {
   return Boolean(user?.features?.[feature])
 }
