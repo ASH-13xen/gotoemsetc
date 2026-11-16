@@ -7,6 +7,14 @@ export interface StoredUser {
   role: 'admin' | 'ceo' | 'digital_admin' | 'hr' | 'operations_manager' | 'cto' | 'cfo' | 'sales' | 'team_lead' | 'technical' | 'finance' | 'worker'
   employeeLink: string | null
   permissions: string[]
+  // From the server's /auth/me, as in the main app (frontendall
+  // lib/authStorage.ts): every role held (login + Organisation chart posts),
+  // what they allow, and which whole sections are switched on.
+  roles?: string[]
+  postRoles?: string[]
+  access?: string[]
+  displayName?: string
+  features?: { TASK_MANAGEMENT?: boolean; CLIENT_MANAGEMENT?: boolean }
 }
 
 export function getToken(): string | null {
