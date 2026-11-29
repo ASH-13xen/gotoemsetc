@@ -84,6 +84,10 @@ export const untickTodo = async (id: string) => (await apiClient.post<{ item: To
 export const verifyTodo = async (id: string) => (await apiClient.post<{ item: TodoItem }>(`/todos/items/${id}/verify`)).data.item
 export const sendBackTodo = async (id: string, note: string) => (await apiClient.post<{ item: TodoItem }>(`/todos/items/${id}/send-back`, { note })).data.item
 export const removeTodo = async (id: string) => (await apiClient.post(`/todos/items/${id}/remove`)).data
+// The order this person keeps their lists in (the whole order, "My lists" then "Shared with me").
+export const orderTodoLists = async (ids: string[]) => (await apiClient.put<{ lists: TodoList[] }>('/todos/lists/order', { ids })).data.lists
+// To another list ("change its head").
+export const moveTodoItem = async (id: string, list: string) => (await apiClient.post<{ item: TodoItem }>(`/todos/items/${id}/move`, { list })).data.item
 export const linkTodoTicket = async (id: string, ticketId: string) => (await apiClient.post<{ item: TodoItem }>(`/todos/items/${id}/link`, { ticketId })).data.item
 export const getTodoView = async (view: TodoView) => (await apiClient.get<{ items: TodoItem[]; counts: TodoViewCounts }>(`/todos/views/${view}`)).data
 export const listTodosDue = async (from: string, to: string) => (await apiClient.get<{ items: TodoItem[] }>('/todos/due', { params: { from, to } })).data.items

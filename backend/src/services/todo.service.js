@@ -3,6 +3,7 @@ const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
 const TodoList = require('../models/TodoList');
 const TodoItem = require('../models/TodoItem');
+const TodoListOrder = require('../models/TodoListOrder');
 const User = require('../models/User');
 const notificationService = require('./notification.service');
 const { NOTIFICATION_TYPES: NT } = require('../config/constants');
@@ -16,6 +17,8 @@ const { NOTIFICATION_TYPES: NT } = require('../config/constants');
 // or sends it back with a note. The host's own ticks, and every tick on a list
 // with nobody else on it, count at once ("verified"). An item can be made into
 // a ticket: it then follows the ticket. Removing hides; nothing is deleted.
+// Each person keeps their lists in their own order (models/TodoListOrder.js),
+// and an item can be moved to another list.
 
 const idOf = (x) => (x ? String(x._id || x) : null);
 const isId = (x) => mongoose.isValidObjectId(x);
@@ -150,8 +153,16 @@ const push = (item, by, action, note) => item.history.push({ at: new Date(), by:
 
 // ---- lists --------------------------------------------------------------------------------
 
+// This person's lists in the order they keep them; new ones after, oldest first.
+async function inTheirOrder(user, rows) {
+  const saved = await TodoListOrder.findOne({ user: user.id }).lean();
+  const at = new Map((saved?.lists || []).map((id, i) => [idOf(id), i]));
+  const place = (l) => (at.has(idOf(l._id)) ? at.get(idOf(l._id)) : Number.MAX_SAFE_INTEGER);
+  return [...rows].sort((a, b) => place(a) - place(b) || new Date(a.createdAt) - new Date(b.createdAt));
+}
+
 async function lists(user, { archived = false } = {}) {
-  const rows = await TodoList.find({ $or: [{ host: user.id }, { 'members.user': user.id }], archivedAt: archived ? { $ne: null } : null }).sort({ createdAt: 1 });
+  const rows = await inTheirOrder(user, await TodoList.find({ $or: [{ host: user.id }, { 'members.user': user.id }], archivedAt: archived ? { $ne: null } : null }).sort({ createdAt: 1 }));
   const counts = await TodoItem.aggregate([
     { $match: { list: { $in: rows.map((l) => l._id) }, removedAt: null } },
     { $group: { _id: { list: '$list', state: '$state' }, n: { $sum: 1 } } },
@@ -163,6 +174,15 @@ async function lists(user, { archived = false } = {}) {
   }
   const names = await people(rows.flatMap((l) => everyoneOn(l)));
   return { lists: rows.map((l) => listView(l, roleIn(l, user.id), names, byList.get(idOf(l._id)))) };
+}
+
+// The order this person keeps their lists in — only lists they are on count.
+async function orderLists(user, { ids }) {
+  const wanted = [...new Set((ids || []).map(String))].filter(isId);
+  const theirs = await TodoList.find({ _id: { $in: wanted }, $or: [{ host: user.id }, { 'members.user': user.id }] }).select('_id').lean();
+  const ok = new Set(theirs.map((l) => idOf(l._id)));
+  await TodoListOrder.updateOne({ user: user.id }, { $set: { lists: wanted.filter((id) => ok.has(id)) } }, { upsert: true });
+  return lists(user);
 }
 
 async function createList(user, { title, color }) {
@@ -292,6 +312,35 @@ async function updateItem(user, id, input) {
   await item.save();
   if (newAssignee) await notify([String(newAssignee)], user.id, { type: NT.TODO_ASSIGNED, title: 'A to-do for you', message: `"${item.text}" on "${list.title}".` });
   return (await viewItems(user, [item], new Map([[idOf(list._id), list]]), { withHistory: true }))[0];
+}
+
+// To another list ("change its head"): whoever may change the item, onto a
+// list they may add to. It goes to the top there, as a new item would. Its
+// person stays if they are on that list too; otherwise it is for anyone there.
+async function moveItem(user, id, { list: toId }) {
+  const { item, list: from, role } = await loadItem(user, id);
+  if (!mayEdit(role, item, user.id)) throw ApiError.forbidden('Only the host, or whoever added it, can move this item');
+  if (idOf(from._id) === String(toId)) throw ApiError.badRequest('It is already on that list');
+  const { list: to, role: toRole } = await loadList(user, toId);
+  if (to.archivedAt) throw ApiError.conflict(`“${to.title}” is archived`);
+  if (toRole !== 'host' && to.membersCanAdd === false) throw ApiError.forbidden(`The host of “${to.title}” has turned off adding items`);
+  const first = await TodoItem.findOne({ list: to._id, removedAt: null }).sort({ order: 1 }).select('order').lean();
+  let note = `from “${from.title}” to “${to.title}”`;
+  if (item.assignee && !everyoneOn(to).includes(idOf(item.assignee))) {
+    const names = await people([item.assignee]);
+    note += ` — ${names.get(idOf(item.assignee))?.name || 'its person'} is not on that list, so it is for anyone there now`;
+    item.assignee = null;
+  }
+  item.list = to._id;
+  item.order = first ? first.order - 1 : Date.now();
+  push(item, user.id, 'moved it', note);
+  await item.save();
+  // Waiting for a check: the new list's host checks it now.
+  if (item.state === 'done') {
+    const names = await people([user.id]);
+    await notify([idOf(to.host)], user.id, { type: NT.TODO_TO_VERIFY, title: `${names.get(user.id)?.name || 'Someone'} moved a ticked to-do to your list`, message: `"${item.text}" on "${to.title}" — check it and verify it.` });
+  }
+  return (await viewItems(user, [item], new Map([[idOf(to._id), to]]), { withHistory: true }))[0];
 }
 
 async function getItem(user, id) {
@@ -444,6 +493,7 @@ async function everyone() {
 
 module.exports = {
   lists,
+  orderLists,
   createList,
   getList,
   updateList,
@@ -453,6 +503,7 @@ module.exports = {
   addItem,
   getItem,
   updateItem,
+  moveItem,
   tick,
   untick,
   verify,

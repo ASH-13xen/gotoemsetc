@@ -48,6 +48,8 @@ const v = {
   },
   sendBack: { ...idParam, body: z.object({ note: z.string().trim().min(1, 'Say what is still missing').max(1000) }) },
   link: { ...idParam, body: z.object({ ticketId: id }) },
+  order: { body: z.object({ ids: z.array(id).max(1000) }) },
+  move: { ...idParam, body: z.object({ list: id }) },
   view: { params: z.object({ view: z.enum(['today', 'verify', 'assigned']) }) },
   due: { query: z.object({ from: z.coerce.date(), to: z.coerce.date() }) },
 };
@@ -59,6 +61,8 @@ router.get('/people', asyncHandler(async (req, res) => res.json(await todo.every
 router.get('/due', validate(v.due), asyncHandler(async (req, res) => res.json(await todo.dueBetween(req.user, { from: new Date(req.query.from), to: new Date(req.query.to) }))));
 router.get('/views/:view', validate(v.view), asyncHandler(async (req, res) => res.json(await todo.view(req.user, req.params.view))));
 
+// The order this person keeps their lists in.
+router.put('/lists/order', validate(v.order), asyncHandler(async (req, res) => res.json(await todo.orderLists(req.user, req.body))));
 router.get('/lists', validate(v.lists), asyncHandler(async (req, res) => res.json(await todo.lists(req.user, { archived: req.query.archived === '1' }))));
 router.post(
   '/lists',
@@ -110,6 +114,7 @@ router.post('/lists/:id/items', validate(v.addItem), asyncHandler(async (req, re
 
 router.get('/items/:id', validate(idParam), asyncHandler(async (req, res) => res.json({ item: await todo.getItem(req.user, req.params.id) })));
 router.patch('/items/:id', validate(v.updateItem), asyncHandler(async (req, res) => res.json({ item: await todo.updateItem(req.user, req.params.id, req.body) })));
+router.post('/items/:id/move', validate(v.move), asyncHandler(async (req, res) => res.json({ item: await todo.moveItem(req.user, req.params.id, req.body) })));
 router.post('/items/:id/tick', validate(idParam), asyncHandler(async (req, res) => res.json({ item: await todo.tick(req.user, req.params.id) })));
 router.post('/items/:id/untick', validate(idParam), asyncHandler(async (req, res) => res.json({ item: await todo.untick(req.user, req.params.id) })));
 router.post('/items/:id/verify', validate(idParam), asyncHandler(async (req, res) => res.json({ item: await todo.verify(req.user, req.params.id) })));

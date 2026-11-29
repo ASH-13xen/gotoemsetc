@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Archive, ArrowDown, ArrowUp, AtSign, Check, CheckCheck, ChevronDown, CircleAlert, GripVertical, Grid2x2, LayoutList, Loader2, LogOut, MoreHorizontal, Plus, Share2, Ticket as TicketIcon, Trash2, UserRound, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, ArrowUpDown, AtSign, CalendarDays, Check, CheckCheck, ChevronDown, CircleAlert, GripVertical, Grid2x2, LayoutList, List as ListIcon, Loader2, LogOut, MoreHorizontal, Plus, Share2, Ticket as TicketIcon, Trash2, UserRound, X } from 'lucide-react'
 import { TicketNav } from '@/components/layout/TicketNav'
 import { openComposer } from '@/components/tickets/RaiseTicketDialog'
 import { QUADRANTS, QuadrantGlyph, QuadrantPicker, isDueSoon, quadrantLabel } from '@/components/tickets/Quadrant'
@@ -18,6 +18,8 @@ import {
   addTodoMember,
   createTodoList,
   linkTodoTicket,
+  moveTodoItem,
+  orderTodoLists,
   removeTodo,
   removeTodoMember,
   sendBackTodo,
@@ -249,23 +251,57 @@ function ItemRow({ item, selected, showList, onOpen, drag }: { item: TodoItem; s
   )
 }
 
-// ---- the item's details ---------------------------------------------------------------------
+// ---- the item's details: a roomy panel that slides in from the right --------------------------
 
-function ItemDetails({ id, people, onClose, onMove }: { id: string; people: TodoPerson[]; onClose: () => void; onMove?: (dir: -1 | 1) => void }) {
+function Field({ label, icon: Icon, children }: { label: string; icon: typeof UserRound; children: ReactNode }) {
+  return (
+    <div className="grid gap-1.5 sm:grid-cols-[92px_minmax(0,1fr)] sm:items-center sm:gap-3">
+      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground">
+        <Icon className="size-3.5" />
+        {label}
+      </span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+const inDays = (n: number) => dayKey(new Date(Date.now() + n * 86_400_000))
+
+function ItemDetails({ id, people, lists, onClose, onMove }: { id: string; people: TodoPerson[]; lists: TodoList[]; onClose: () => void; onMove?: (dir: -1 | 1) => void }) {
   const { data: item, isLoading } = useTodoItem(id)
   const [text, setText] = useState('')
   const [notes, setNotes] = useState('')
+  const [showHistory, setShowHistory] = useState(false)
   useEffect(() => {
     if (!item) return
     setText(item.text)
     setNotes(item.notes)
   }, [item])
   const save = useTodoMutation((input: Parameters<typeof updateTodoItem>[1]) => updateTodoItem(id, input))
+  const move = useTodoMutation((listId: string) => moveTodoItem(id, listId))
   const remove = useTodoMutation(() => removeTodo(id))
   const link = useTodoMutation((ticketId: string) => linkTodoTicket(id, ticketId))
   const fail = (err: unknown) => toast.error(errorMessage(err, 'Could not save'))
-  if (isLoading || !item) return <div className="p-5">{isLoading ? <Loader2 className="size-5 animate-spin text-muted-foreground" /> : null}</div>
+  if (isLoading || !item)
+    return (
+      <div className="flex items-center justify-between p-6">
+        {isLoading ? <Loader2 className="size-5 animate-spin text-muted-foreground" /> : <span className="text-sm text-muted-foreground">This to-do is no longer here.</span>}
+        <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
+          <X className="size-4" />
+        </button>
+      </div>
+    )
   const editable = item.can.edit
+  // Lists it can go to: ones this person may add to (and the one it is on).
+  const targets = lists.filter((l) => l._id === item.list || (!l.archived && (l.role === 'host' || l.membersCanAdd)))
+  const moveTo = (listId: string) => {
+    if (listId === item.list) return
+    const had = item.assignee
+    move
+      .mutateAsync(listId)
+      .then((it) => toast.success(`Moved to “${it.listTitle}”${had && !it.assignee ? ` — ${had.name} isn’t on it, so it’s for anyone there now` : ''}`))
+      .catch(fail)
+  }
   const convert = () =>
     openComposer({
       title: item.text,
@@ -281,153 +317,228 @@ function ItemDetails({ id, people, onClose, onMove }: { id: string; people: Todo
           .catch((err) => toast.error(errorMessage(err, 'Raised, but could not link it to the to-do')))
       },
     })
+  const busy = save.isPending || move.isPending
+  const stateText = item.state === 'verified' ? 'Verified' : item.state === 'done' ? 'Waiting for the host’s check' : 'Open'
   return (
-    <div className="grid content-start gap-4 p-5">
-      <div className="flex items-start gap-2 pr-8">
+    <div className="grid content-start" data-todo-details={item._id}>
+      {/* the to-do itself, always in view */}
+      <div className="sticky top-0 z-10 grid gap-2 border-b border-border bg-card/95 px-6 pt-5 pb-4 backdrop-blur">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="size-2.5 shrink-0 rounded-[4px]" style={{ background: item.listColor }} />
+          <span className="truncate font-semibold">{item.listTitle}</span>
+          <span aria-hidden>·</span>
+          <span className={cn('shrink-0 font-semibold', item.state === 'verified' ? 'text-emerald-700' : item.state === 'done' ? 'text-amber-700' : 'text-foreground')}>{stateText}</span>
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+            {busy ? (
+              <>
+                <Loader2 className="size-3 animate-spin" />
+                Saving
+              </>
+            ) : editable ? (
+              'Saves as you go'
+            ) : null}
+          </span>
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 shrink-0 rounded-full p-1.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground">
+            <X className="size-4" />
+          </button>
+        </div>
         {editable ? (
           <Textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
             onBlur={() => text.trim() && text.trim() !== item.text && save.mutateAsync({ text: text.trim() }).catch(fail)}
-            rows={2}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                ;(e.target as HTMLTextAreaElement).blur()
+              }
+            }}
+            rows={Math.min(5, Math.max(1, Math.ceil(text.length / 34)))}
             aria-label="The to-do"
-            className="min-h-0 resize-none bg-transparent px-0 text-lg font-bold focus-visible:bg-secondary/40 focus-visible:px-2"
+            className="min-h-0 resize-none rounded-xl border-transparent bg-transparent px-2 py-1.5 -mx-2 text-xl leading-snug font-extrabold shadow-none hover:bg-secondary/50 focus-visible:border-primary/40 focus-visible:bg-background"
           />
         ) : (
-          <h2 className="text-lg font-bold">{item.text}</h2>
+          <h2 className="text-xl leading-snug font-extrabold">{item.text}</h2>
         )}
+        {!editable && <p className="text-xs text-muted-foreground">Only the host, or whoever added it, can change it.</p>}
       </div>
-      <p className="-mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="size-2 rounded-sm" style={{ background: item.listColor }} />
-        {item.listTitle} ·{' '}
-        <span className={cn('font-semibold', item.state === 'verified' ? 'text-emerald-700' : item.state === 'done' ? 'text-amber-700' : 'text-foreground')}>
-          {item.state === 'verified' ? 'Verified' : item.state === 'done' ? 'Waiting for the host’s check' : 'Open'}
-        </span>
-      </p>
-      <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-sm">
-        <dt className="text-muted-foreground">For</dt>
-        <dd>
-          {editable ? (
-            <Select value={item.assignee?._id || '__none'} onValueChange={(v) => save.mutateAsync({ assignee: v === '__none' ? null : v }).catch(fail)}>
-              <SelectTrigger className="h-9 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none">Anyone on the list</SelectItem>
-                {people.map((p) => (
-                  <SelectItem key={p._id} value={p._id}>
-                    {p.name}
-                  </SelectItem>
+
+      <div className="grid gap-5 px-6 py-5">
+        <section aria-label="Details" className="grid gap-3.5 rounded-2xl border border-border bg-secondary/25 p-4">
+          <Field label="List" icon={ListIcon}>
+            {editable && targets.length > 1 ? (
+              <Select value={item.list} onValueChange={moveTo}>
+                <SelectTrigger className="h-10 w-full bg-background" aria-label="Move to another list">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {targets.map((l) => (
+                    <SelectItem key={l._id} value={l._id}>
+                      <span className="inline-flex items-center gap-2">
+                        <span className="size-2.5 rounded-[4px]" style={{ background: l.color }} />
+                        {l.title}
+                        {l.role === 'member' && <span className="text-xs text-muted-foreground">· {l.host?.name}</span>}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <span className="inline-flex items-center gap-2 text-sm font-medium">
+                <span className="size-2.5 rounded-[4px]" style={{ background: item.listColor }} />
+                {item.listTitle}
+              </span>
+            )}
+          </Field>
+          <Field label="For" icon={UserRound}>
+            {editable ? (
+              <Select value={item.assignee?._id || '__none'} onValueChange={(v) => save.mutateAsync({ assignee: v === '__none' ? null : v }).catch(fail)}>
+                <SelectTrigger className="h-10 w-full bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">Anyone on the list</SelectItem>
+                  {people.map((p) => (
+                    <SelectItem key={p._id} value={p._id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <span className="text-sm">{item.assignee?.name || 'Anyone on the list'}</span>
+            )}
+          </Field>
+          <Field label="Due" icon={CalendarDays}>
+            {editable ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  type="date"
+                  value={item.dueAt ? dayKey(new Date(item.dueAt)) : ''}
+                  onChange={(e) => save.mutateAsync({ dueAt: e.target.value ? at1830(e.target.value) : null }).catch(fail)}
+                  aria-label="Due date"
+                  className="h-10 rounded-lg border border-input bg-background px-2.5 text-sm"
+                />
+                {(
+                  [
+                    ['Today', 0],
+                    ['Tomorrow', 1],
+                    ['Next week', 7],
+                  ] as const
+                ).map(([label, n]) => (
+                  <button key={label} type="button" onClick={() => save.mutateAsync({ dueAt: at1830(inDays(n)) }).catch(fail)} className="h-8 rounded-full border border-border bg-background px-2.5 text-xs font-semibold hover:bg-secondary">
+                    {label}
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            item.assignee?.name || 'Anyone on the list'
+                {item.dueAt && (
+                  <button type="button" className="h-8 px-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground" onClick={() => save.mutateAsync({ dueAt: null }).catch(fail)}>
+                    Clear
+                  </button>
+                )}
+              </div>
+            ) : (
+              <span className="text-sm">{item.dueAt ? dueLabel(item.dueAt) : 'No due date'}</span>
+            )}
+          </Field>
+          {onMove && editable && item.state === 'open' && (
+            <Field label="Order" icon={ArrowUpDown}>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="outline" className="h-8 bg-background px-2.5 text-xs" onClick={() => onMove(-1)}>
+                  <ArrowUp className="size-3.5" />
+                  Move up
+                </Button>
+                <Button size="sm" variant="outline" className="h-8 bg-background px-2.5 text-xs" onClick={() => onMove(1)}>
+                  <ArrowDown className="size-3.5" />
+                  Move down
+                </Button>
+              </div>
+            </Field>
           )}
-        </dd>
-        <dt className="text-muted-foreground">Due</dt>
-        <dd className="flex items-center gap-2">
+        </section>
+
+        {isDueSoon(item.quadrant, item.dueAt, item.state !== 'verified') && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900">
+            <span className="min-w-0 flex-1">In Schedule, but due {dueLabel(item.dueAt).toLowerCase()} — urgent now?</span>
+            {editable && (
+              <Button size="sm" variant="outline" className="h-7 border-amber-500/40 bg-card text-xs" onClick={() => save.mutateAsync({ quadrant: 'do' }).then(() => toast.success('Moved to Do first')).catch(fail)}>
+                Move to Do first
+              </Button>
+            )}
+          </div>
+        )}
+
+        <section className="grid gap-2">
+          <h3 className="text-xs font-bold text-muted-foreground">Important and urgent</h3>
+          {editable ? <QuadrantPicker value={item.quadrant} onChange={(q) => save.mutateAsync({ quadrant: q }).catch(fail)} /> : <span className="text-sm">{quadrantLabel(item.quadrant)}</span>}
+        </section>
+
+        <section className="grid gap-2">
+          <h3 className="text-xs font-bold text-muted-foreground">Notes</h3>
           {editable ? (
-            <>
-              <input type="date" value={item.dueAt ? dayKey(new Date(item.dueAt)) : ''} onChange={(e) => save.mutateAsync({ dueAt: e.target.value ? at1830(e.target.value) : null }).catch(fail)} aria-label="Due date" className="h-9 rounded-lg border border-border bg-background px-2 text-sm" />
-              {item.dueAt && (
-                <button type="button" className="text-xs font-semibold text-muted-foreground hover:text-foreground" onClick={() => save.mutateAsync({ dueAt: null }).catch(fail)}>
-                  Clear
-                </button>
-              )}
-            </>
-          ) : item.dueAt ? (
-            dueLabel(item.dueAt)
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== item.notes && save.mutateAsync({ notes }).catch(fail)} rows={6} placeholder="Anything to remember — links, details, who to call" className="min-h-32 bg-background text-sm leading-relaxed" />
           ) : (
-            'No due date'
+            <p className="text-sm whitespace-pre-line">{item.notes || '—'}</p>
           )}
-        </dd>
-      </dl>
-      {isDueSoon(item.quadrant, item.dueAt, item.state !== 'verified') && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900">
-          <span className="min-w-0 flex-1">In Schedule, but due {dueLabel(item.dueAt).toLowerCase()} — urgent now?</span>
-          {editable && (
-            <Button size="sm" variant="outline" className="h-7 border-amber-500/40 bg-card text-xs" onClick={() => save.mutateAsync({ quadrant: 'do' }).then(() => toast.success('Moved to Do first')).catch(fail)}>
-              Move to Do first
-            </Button>
-          )}
-        </div>
-      )}
-      {onMove && editable && item.state === 'open' && (
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-bold text-muted-foreground">Order</span>
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => onMove(-1)}>
-            <ArrowUp className="size-3.5" />
-            Move up
-          </Button>
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => onMove(1)}>
-            <ArrowDown className="size-3.5" />
-            Move down
-          </Button>
-        </div>
-      )}
-      <div className="grid gap-1.5">
-        <span className="text-xs font-bold text-muted-foreground">Matrix</span>
-        {editable ? <QuadrantPicker value={item.quadrant} onChange={(q) => save.mutateAsync({ quadrant: q }).catch(fail)} compact /> : <span className="text-sm">{quadrantLabel(item.quadrant)}</span>}
-      </div>
-      <div className="grid gap-1.5">
-        <span className="text-xs font-bold text-muted-foreground">Notes</span>
-        {editable ? (
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== item.notes && save.mutateAsync({ notes }).catch(fail)} rows={3} placeholder="Anything to remember" />
+        </section>
+
+        {item.ticket ? (
+          <Link to={`/tickets/${item.ticket._id}`} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 text-sm hover:bg-secondary/50">
+            <span className="size-2.5 rounded-full" style={{ background: item.ticket.color }} />
+            <span className="font-mono text-xs font-bold">{item.ticket.code}</span>
+            <span className="min-w-0 flex-1 truncate">{item.ticket.stageLabel}</span>
+            <span className="text-xs font-semibold text-primary">Open</span>
+          </Link>
         ) : (
-          <p className="text-sm whitespace-pre-line">{item.notes || '—'}</p>
+          item.can.convert && (
+            <Button variant="outline" onClick={convert} className="justify-self-start">
+              <TicketIcon className="size-4" />
+              Convert to ticket
+            </Button>
+          )
+        )}
+
+        {item.history && item.history.length > 0 && (
+          <section className="grid gap-2">
+            <button type="button" onClick={() => setShowHistory(!showHistory)} className="flex items-center gap-1.5 justify-self-start text-xs font-bold text-muted-foreground hover:text-foreground" aria-expanded={showHistory}>
+              History · {item.history.length}
+              <ChevronDown className={cn('size-3.5 transition', showHistory && 'rotate-180')} />
+            </button>
+            {showHistory && (
+              <ol className="grid gap-1.5 border-l-2 border-border pl-3 text-xs">
+                {[...item.history].reverse().map((h, i) => (
+                  <li key={i} className="grid gap-0.5">
+                    <span className="text-muted-foreground">{new Date(h.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}</span>
+                    <span>
+                      {h.by} {h.action}
+                      {h.note ? ` — ${h.note}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
+
+        {item.can.remove && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!window.confirm('Remove this to-do from the list?')) return
+              remove
+                .mutateAsync(undefined)
+                .then(() => {
+                  toast.success('Removed')
+                  onClose()
+                })
+                .catch(fail)
+            }}
+            className="inline-flex items-center gap-1.5 justify-self-start border-t border-border pt-4 text-xs font-semibold text-red-700 hover:underline"
+          >
+            <Trash2 className="size-3.5" />
+            Remove from the list
+          </button>
         )}
       </div>
-      {item.ticket ? (
-        <Link to={`/tickets/${item.ticket._id}`} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:bg-secondary/50">
-          <span className="size-2.5 rounded-full" style={{ background: item.ticket.color }} />
-          <span className="font-mono text-xs font-bold">{item.ticket.code}</span>
-          <span className="min-w-0 flex-1 truncate">{item.ticket.stageLabel}</span>
-          <span className="text-xs font-semibold text-primary">Open</span>
-        </Link>
-      ) : (
-        item.can.convert && (
-          <Button variant="outline" onClick={convert}>
-            <TicketIcon className="size-4" />
-            Convert to ticket
-          </Button>
-        )
-      )}
-      {item.history && item.history.length > 0 && (
-        <div className="grid gap-1.5">
-          <span className="text-xs font-bold text-muted-foreground">History</span>
-          <ol className="grid gap-1 text-xs">
-            {[...item.history].reverse().map((h, i) => (
-              <li key={i} className="flex gap-2">
-                <span className="w-24 shrink-0 text-muted-foreground">{new Date(h.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}</span>
-                <span>
-                  {h.by} {h.action}
-                  {h.note ? ` — ${h.note}` : ''}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-      {item.can.remove && (
-        <button
-          type="button"
-          onClick={() => {
-            if (!window.confirm('Remove this to-do from the list?')) return
-            remove
-              .mutateAsync(undefined)
-              .then(() => {
-                toast.success('Removed')
-                onClose()
-              })
-              .catch(fail)
-          }}
-          className="inline-flex items-center gap-1.5 justify-self-start text-xs font-semibold text-red-700 hover:underline"
-        >
-          <Trash2 className="size-3.5" />
-          Remove from the list
-        </button>
-      )}
     </div>
   )
 }
@@ -586,17 +697,6 @@ function TodoMatrix({ items, onOpen }: { items: TodoItem[]; onOpen: (id: string)
 
 // ---- the page --------------------------------------------------------------------------------
 
-function useWide() {
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1180px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1180px)')
-    const on = () => setWide(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return wide
-}
-
 function Section({ title, tone, children, count }: { title: string; tone?: string; children: ReactNode; count: number }) {
   if (!count) return null
   return (
@@ -615,7 +715,6 @@ function Section({ title, tone, children, count }: { title: string; tone?: strin
 // items from every list.
 export default function TodoPage() {
   const { user } = useAuth()
-  const wide = useWide()
   const [params, setParams] = useSearchParams()
   const listId = params.get('list') || undefined
   const viewKey = (params.get('view') as TodoView) || undefined
@@ -698,6 +797,7 @@ export default function TodoPage() {
           onDragEnd: () => {
             setDragId(null)
             setDropAt(null)
+            setItemOver(null)
           },
         }
   const addItem = useTodoMutation(() => addTodoItem(listId!, { text: quick.text, dueAt: quick.due ? at1830(quick.due) : undefined, assignee: quick.who?._id }))
@@ -707,8 +807,96 @@ export default function TodoPage() {
   const leave = useTodoMutation(() => removeTodoMember(listId!, user!.id))
   const fail = (err: unknown) => toast.error(errorMessage(err, 'Could not do that'))
 
-  const mine = (lists.data || []).filter((l) => l.role === 'host')
-  const shared = (lists.data || []).filter((l) => l.role === 'member')
+  // The lists in this person's order — while a new order saves, the one just dragged.
+  const [orderOverride, setOrderOverride] = useState<string[] | null>(null)
+  const ordered = useMemo(() => {
+    const data = lists.data || []
+    if (!orderOverride) return data
+    const at = new Map(orderOverride.map((id, i) => [id, i]))
+    return [...data].sort((a, b) => (at.get(a._id) ?? 1e9) - (at.get(b._id) ?? 1e9))
+  }, [lists.data, orderOverride])
+  const mine = ordered.filter((l) => l.role === 'host')
+  const shared = ordered.filter((l) => l.role === 'member')
+  const saveOrder = useTodoMutation((ids: string[]) => orderTodoLists(ids))
+  const keepOrder = (group: 'mine' | 'shared', ids: string[]) => {
+    const all = group === 'mine' ? [...ids, ...shared.map((l) => l._id)] : [...mine.map((l) => l._id), ...ids]
+    setOrderOverride(all)
+    saveOrder
+      .mutateAsync(all)
+      .catch(fail)
+      .finally(() => setOrderOverride(null))
+  }
+  // A list one place up or down (the … menu — for touch screens, where dragging does not work).
+  const nudgeList = (id: string, dir: -1 | 1) => {
+    const group = mine.some((l) => l._id === id) ? 'mine' : 'shared'
+    const ids = (group === 'mine' ? mine : shared).map((l) => l._id)
+    const i = ids.indexOf(id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= ids.length) return
+    ;[ids[i], ids[j]] = [ids[j], ids[i]]
+    keepOrder(group, ids)
+  }
+
+  // Dragging on the left: a list to a new place in its group — or a to-do
+  // (from this list) onto another list, to move it there.
+  const [railDrag, setRailDrag] = useState<{ id: string; group: 'mine' | 'shared' } | null>(null)
+  const [railOver, setRailOver] = useState<{ id: string; pos: 'before' | 'after' } | null>(null)
+  const [itemOver, setItemOver] = useState<string | null>(null)
+  const moveItem = useTodoMutation(({ id, to }: { id: string; to: string }) => moveTodoItem(id, to))
+  const takesItems = (l: TodoList) => !l.archived && l._id !== listId && (l.role === 'host' || l.membersCanAdd)
+  const railFor = (l: TodoList, group: 'mine' | 'shared') => ({
+    draggable: true,
+    'data-rail-list': l._id,
+    onDragStart: (e: DragEvent) => {
+      setRailDrag({ id: l._id, group })
+      e.dataTransfer.setData('text/plain', l._id)
+      e.dataTransfer.effectAllowed = 'move'
+    },
+    onDragOver: (e: DragEvent) => {
+      if (railDrag && railDrag.group === group) {
+        e.preventDefault()
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        const pos = e.clientY < r.top + r.height / 2 ? 'before' : 'after'
+        if (railOver?.id !== l._id || railOver.pos !== pos) setRailOver({ id: l._id, pos })
+      } else if (dragId && takesItems(l)) {
+        e.preventDefault()
+        if (itemOver !== l._id) setItemOver(l._id)
+      }
+    },
+    onDragLeave: () => setItemOver((x) => (x === l._id ? null : x)),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault()
+      if (railDrag && railOver && railDrag.id !== railOver.id) {
+        const ids = (railDrag.group === 'mine' ? mine : shared).map((x) => x._id).filter((x) => x !== railDrag.id)
+        const at = ids.indexOf(railOver.id)
+        if (at >= 0) {
+          ids.splice(railOver.pos === 'before' ? at : at + 1, 0, railDrag.id)
+          keepOrder(railDrag.group, ids)
+        }
+      } else if (dragId && takesItems(l)) {
+        const it = items.find((x) => x._id === dragId)
+        const had = it?.assignee
+        moveItem
+          .mutateAsync({ id: dragId, to: l._id })
+          .then((moved) => toast.success(`Moved “${moved.text}” to “${l.title}”${had && !moved.assignee ? ` — ${had.name} isn’t on it, so it’s for anyone there now` : ''}`))
+          .catch(fail)
+      }
+      setRailDrag(null)
+      setRailOver(null)
+      setItemOver(null)
+    },
+    onDragEnd: () => {
+      setRailDrag(null)
+      setRailOver(null)
+    },
+  })
+  const railMark = (l: TodoList) =>
+    cn(
+      'group/rail',
+      railOver?.id === l._id && railDrag?.id !== l._id && (railOver.pos === 'before' ? 'shadow-[inset_0_2px_0_var(--primary)]' : 'shadow-[inset_0_-2px_0_var(--primary)]'),
+      railDrag?.id === l._id && 'opacity-50',
+      itemOver === l._id && 'bg-primary/10 ring-2 ring-primary/50'
+    )
   // Who an item can be for: the list's people (from a view, just its own).
   const peopleFor = (id: string) => (current ? onList : ([items.find((i) => i._id === id)?.assignee].filter(Boolean) as TodoPerson[]))
   const heading = current ? current.title : VIEWS.find((v) => v.key === (viewKey || 'today'))?.label
@@ -741,7 +929,8 @@ export default function TodoPage() {
             <nav className="grid gap-0.5">
               <p className="px-2.5 pb-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">My lists</p>
               {mine.map((l) => (
-                <button key={l._id} type="button" onClick={() => set({ list: l._id, view: null })} className={railLink(listId === l._id)} aria-current={listId === l._id ? 'page' : undefined}>
+                <button key={l._id} type="button" {...railFor(l, 'mine')} onClick={() => set({ list: l._id, view: null })} className={cn(railLink(listId === l._id), railMark(l))} aria-current={listId === l._id ? 'page' : undefined} title="Drag to reorder — or drop a to-do here to move it to this list">
+                  <GripVertical className="-mr-1 -ml-1.5 size-3.5 shrink-0 cursor-grab text-muted-foreground/40 opacity-0 transition group-hover/rail:opacity-100" aria-hidden />
                   <span className="size-2.5 shrink-0 rounded-[4px]" style={{ background: l.color }} />
                   <span className="min-w-0 flex-1 truncate">{l.title}</span>
                   {l.members.length > 0 && <Share2 className="size-3.5 text-muted-foreground" aria-label="Shared" />}
@@ -779,7 +968,8 @@ export default function TodoPage() {
               <nav className="grid gap-0.5">
                 <p className="px-2.5 pb-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">Shared with me</p>
                 {shared.map((l) => (
-                  <button key={l._id} type="button" onClick={() => set({ list: l._id, view: null })} className={railLink(listId === l._id)} aria-current={listId === l._id ? 'page' : undefined}>
+                  <button key={l._id} type="button" {...railFor(l, 'shared')} onClick={() => set({ list: l._id, view: null })} className={cn(railLink(listId === l._id), railMark(l))} aria-current={listId === l._id ? 'page' : undefined} title="Drag to reorder — or drop a to-do here to move it to this list">
+                    <GripVertical className="-mr-1 -ml-1.5 size-3.5 shrink-0 cursor-grab text-muted-foreground/40 opacity-0 transition group-hover/rail:opacity-100" aria-hidden />
                     <span className="size-2.5 shrink-0 rounded-[4px]" style={{ background: l.color }} />
                     <span className="grid min-w-0 flex-1">
                       <span className="truncate">{l.title}</span>
@@ -856,6 +1046,18 @@ export default function TodoPage() {
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-52 p-1">
+                      {!current.archived && (
+                        <>
+                          <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-secondary" onClick={() => nudgeList(current._id, -1)}>
+                            <ArrowUp className="size-4" />
+                            Move the list up
+                          </button>
+                          <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-secondary" onClick={() => nudgeList(current._id, 1)}>
+                            <ArrowDown className="size-4" />
+                            Move the list down
+                          </button>
+                        </>
+                      )}
                       {current.role === 'host' ? (
                         <button type="button" className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-secondary" onClick={() => archive.mutateAsync(!current.archived).then(() => toast.success(current.archived ? 'Back from the archive' : 'Archived — find it under Archived')).catch(fail)}>
                           <Archive className="size-4" />
@@ -980,26 +1182,18 @@ export default function TodoPage() {
             )}
           </section>
 
-          {/* the chosen item */}
-          {wide && sel && (
-            <aside aria-label="The to-do" className="relative sticky top-20 w-[340px] shrink-0 overflow-hidden rounded-2xl border border-border bg-card">
-              <button type="button" onClick={() => setSel(null)} aria-label="Close" className="absolute top-3.5 right-3.5 z-10 rounded-full p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
-                <X className="size-4" />
-              </button>
-              <ItemDetails key={sel} id={sel} people={peopleFor(sel)} onClose={() => setSel(null)} onMove={current ? (dir) => moveBy(sel, dir) : undefined} />
-            </aside>
-          )}
         </div>
       </main>
-      {!wide && (
-        <Sheet open={Boolean(sel)} onOpenChange={(v) => !v && setSel(null)}>
-          <SheetContent className="max-w-[420px]">
-            <SheetTitle className="sr-only">To-do</SheetTitle>
-            <SheetDescription className="sr-only">The to-do's details.</SheetDescription>
-            {sel && <ItemDetails key={sel} id={sel} people={peopleFor(sel)} onClose={() => setSel(null)} onMove={current ? (dir) => moveBy(sel, dir) : undefined} />}
-          </SheetContent>
-        </Sheet>
-      )}
+      {/* The chosen to-do: a roomy panel from the right, the same on every screen.
+          The list stays usable behind it — click another to-do to switch;
+          close with × or Esc. */}
+      <Sheet open={Boolean(sel)} onOpenChange={(v) => !v && setSel(null)} modal={false}>
+        <SheetContent showCloseButton={false} className="max-w-[520px] sm:w-[520px]" onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
+          <SheetTitle className="sr-only">To-do</SheetTitle>
+          <SheetDescription className="sr-only">The to-do's details — change anything here.</SheetDescription>
+          {sel && <ItemDetails key={sel} id={sel} people={peopleFor(sel)} lists={ordered} onClose={() => setSel(null)} onMove={current ? (dir) => moveBy(sel, dir) : undefined} />}
+        </SheetContent>
+      </Sheet>
     </>
   )
 }
