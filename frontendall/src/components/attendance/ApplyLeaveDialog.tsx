@@ -29,6 +29,7 @@ import {
   usePaidLeaveEligibility,
 } from '@/hooks/useAttendanceRequests'
 import {
+  DAY_CORRECTIONS,
   HALF_DAY_PERIOD_LABEL,
   LEAVE_APPLICATION_STATUS_LABEL,
   SHORT_LEAVE_PERIOD_LABEL,
@@ -64,6 +65,8 @@ const MULTIPLE_DAYS = 'MULTIPLE_DAYS' as const
 // only counts once HR approves it.
 const OVERTIME = 'OVERTIME' as const
 type ApplyType = LeaveApplicationStatus | typeof MULTIPLE_DAYS | typeof OVERTIME
+// Overtime only: the day's attendance is right as it is.
+const DAY_IS_RIGHT = 'ok'
 // Every type except Paid Leave, which is only offered when eligible.
 const ALWAYS_OFFERED: LeaveApplicationStatus[] = ['SL', 'L', 'H', 'W']
 // The types whose month-to-date count is shown while applying.
@@ -79,6 +82,11 @@ export function ApplyLeaveDialog() {
   const [halfDayPeriod, setHalfDayPeriod] = useState<HalfDayPeriod | undefined>()
   const [reason, setReason] = useState('')
   const [overtimeMinutes, setOvertimeMinutes] = useState('')
+  // A leave or correction and overtime for the same day go in one
+  // application: overtime added to a leave, or a correction added to overtime.
+  const [addOvertime, setAddOvertime] = useState(false)
+  const [overtimeReason, setOvertimeReason] = useState('')
+  const [dayCorrection, setDayCorrection] = useState(DAY_IS_RIGHT)
   const createLeaveApplication = useCreateLeaveApplication()
   const applyForOvertime = useApplyForOvertime()
   // Re-checked against whichever start date is currently picked. Paid Leave
@@ -108,6 +116,15 @@ export function ApplyLeaveDialog() {
     }
     return true
   })()
+
+  // Overtime belongs to one working day that has come (today or the last two)
+  // — and a day off can't have it.
+  const canAddOvertime =
+    !isOvertime && !isPaidLeave && !isMultipleDays && (!isRange || endDate === date) && date <= todayValue() && date >= minDateValue() && !sundaysOnly
+  const withOvertime = canAddOvertime && addOvertime
+  // The day itself can be put right along with the overtime — not a Sunday,
+  // which takes no status.
+  const correction = isOvertime && !sundaysOnly ? DAY_CORRECTIONS.find((c) => c.key === dayCorrection) : undefined
 
   // A date change can take Paid Leave away (e.g. into a month it's already
   // used in) — never leave a hidden option selected.
@@ -140,12 +157,12 @@ export function ApplyLeaveDialog() {
       toast.error('Please add a short reason')
       return
     }
-    if (isOvertime) {
-      const minutes = Number(overtimeMinutes)
-      if (!Number.isInteger(minutes) || minutes < 1) {
-        toast.error('Enter the overtime in whole minutes')
-        return
-      }
+    const minutes = Number(overtimeMinutes)
+    if ((isOvertime || withOvertime) && (!Number.isInteger(minutes) || minutes < 1)) {
+      toast.error('Enter the overtime in whole minutes')
+      return
+    }
+    if (isOvertime && !correction) {
       applyForOvertime.mutate(
         { date, minutes, reason: reason.trim() },
         {
@@ -187,22 +204,30 @@ export function ApplyLeaveDialog() {
       // An evening (second-half) Short Leave is recorded as an early
       // departure, which payroll counts as a Short Leave — see
       // SHORT_LEAVE_PERIOD_LABEL in attendanceRequests.api.ts.
-      ...(isShortLeave && halfDayPeriod === 'second_half'
-        ? { requestedEarlyDeparture: true }
-        : isMultipleDays
-          ? { requestedMultiDayLeave: true }
-          : {
-              requestedStatus: applyType,
-              ...(isHalfDay ? { requestedHalfDayPeriod: halfDayPeriod } : {}),
-            }),
+      ...(correction
+        ? correction.ask
+        : isShortLeave && halfDayPeriod === 'second_half'
+          ? { requestedEarlyDeparture: true }
+          : isMultipleDays
+            ? { requestedMultiDayLeave: true }
+            : {
+                requestedStatus: applyType as LeaveApplicationStatus,
+                ...(isHalfDay ? { requestedHalfDayPeriod: halfDayPeriod } : {}),
+              }),
+      ...(correction || withOvertime ? { overtime: { minutes, reason: (withOvertime && overtimeReason.trim()) || undefined } } : {}),
     }
 
     createLeaveApplication.mutate(payload, {
-      onSuccess: () => {
-        toast.success('Leave application sent for review')
+      onSuccess: ({ overtimeError }) => {
+        if (overtimeError) toast.warning(`Sent — but not the overtime: ${overtimeError}`)
+        else toast.success(correction ? 'Overtime and correction sent for approval' : withOvertime ? 'Application and overtime sent for review' : 'Leave application sent for review')
         setOpen(false)
         setReason('')
         setHalfDayPeriod(undefined)
+        setAddOvertime(false)
+        setOvertimeMinutes('')
+        setOvertimeReason('')
+        setDayCorrection(DAY_IS_RIGHT)
       },
       onError: (err) =>
         toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Could not send your application'),
@@ -282,6 +307,29 @@ export function ApplyLeaveDialog() {
                     onChange={(e) => setOvertimeMinutes(e.target.value)}
                   />
                 </div>
+                {!sundaysOnly && (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="dayCorrection">Is that day's attendance right?</Label>
+                    <Select value={dayCorrection} onValueChange={setDayCorrection}>
+                      <SelectTrigger id="dayCorrection">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={DAY_IS_RIGHT}>Yes — only the overtime</SelectItem>
+                        {DAY_CORRECTIONS.map((c) => (
+                          <SelectItem key={c.key} value={c.key}>
+                            No — it should be {c.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {correction
+                        ? 'Both are sent together and decided separately — the day first, then the overtime.'
+                        : 'If the day has no attendance (a missed scan, a shoot elsewhere), ask for it here too — overtime can’t be approved on a day with no attendance.'}
+                    </p>
+                  </div>
+                )}
               </>
             )}
 
@@ -353,6 +401,28 @@ export function ApplyLeaveDialog() {
               </div>
             )}
 
+            {canAddOvertime && (
+              <div className="grid gap-3 rounded-xl border border-border bg-secondary/30 p-3">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" className="size-4 accent-primary" checked={addOvertime} onChange={(e) => setAddOvertime(e.target.checked)} />
+                  I also worked overtime on this day
+                </label>
+                {addOvertime && (
+                  <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="addOvertimeMinutes">Minutes</Label>
+                      <Input id="addOvertimeMinutes" type="number" min={1} step={1} inputMode="numeric" placeholder="e.g. 90" value={overtimeMinutes} onChange={(e) => setOvertimeMinutes(e.target.value)} />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="addOvertimeReason">What was it for?</Label>
+                      <Input id="addOvertimeReason" maxLength={1000} placeholder="Leave empty to use the reason below" value={overtimeReason} onChange={(e) => setOvertimeReason(e.target.value)} />
+                    </div>
+                    <p className="text-xs text-muted-foreground sm:col-span-2">Sent together, decided separately — it counts only once HR approves it.</p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {sundaysOnly && !isOvertime && (
               <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700">
                 Sundays can only have overtime — choose <b>Overtime</b> to record time worked on a Sunday.
@@ -372,7 +442,7 @@ export function ApplyLeaveDialog() {
           <DialogFooter>
             <Button onClick={onSubmit} disabled={createLeaveApplication.isPending || applyForOvertime.isPending}>
               {(createLeaveApplication.isPending || applyForOvertime.isPending) && <Loader2 className="size-4 animate-spin" />}
-              {isOvertime ? 'Send for approval' : 'Send application'}
+              {correction || withOvertime ? 'Send both' : isOvertime ? 'Send for approval' : 'Send application'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -440,7 +510,8 @@ export function ApplyLeaveDialog() {
               <p className="text-muted-foreground">
                 For extra time worked today or in the last 2 days. Reviewed by your Content Manager (if you have one),
                 then HR — it counts only once HR approves it. Biometric overtime of more than 60 minutes in a day is
-                sent for the same approval automatically the next day; up to 60 minutes counts by itself.
+                sent for the same approval automatically the next day; up to 60 minutes counts by itself. It can go
+                with a leave or a correction for the same day — choose both in one application.
               </p>
             </div>
             <div className="grid gap-1 border-t border-border pt-3">

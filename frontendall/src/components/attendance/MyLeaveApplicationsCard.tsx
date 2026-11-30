@@ -10,6 +10,7 @@ import { useAcknowledgeLeaveApplicationOnDashboard, useMyAttendanceRequests } fr
 import {
   HALF_DAY_PERIOD_LABEL,
   leaveApplicationLabel,
+  sameDayOvertimeText,
   type AttendanceModificationRequest,
   type AttendanceRequestStatus,
 } from '@/api/attendanceRequests.api'
@@ -53,6 +54,7 @@ function Row({ request, onDashboard }: { request: AttendanceModificationRequest;
             {request.requestedHalfDayPeriod && ` — ${HALF_DAY_PERIOD_LABEL[request.requestedHalfDayPeriod]}`}
           </p>
           <p className="truncate text-xs text-muted-foreground">{formatDateRange(request.date, request.endDate)}</p>
+          {request.overtime && <p className="text-xs text-amber-700">Overtime that day: {sameDayOvertimeText(request.overtime)}</p>}
           {!onDashboard && (
             <>
               <p className="mt-0.5 text-xs text-muted-foreground">{request.reason}</p>

@@ -3,6 +3,19 @@ import type { AttendanceStatus } from './attendance.api'
 
 export type AttendanceRequestStatus = 'pending' | 'resolved' | 'rejected' | 'revoked'
 
+// Overtime asked for on the same day — its own request, decided on its own.
+export interface SameDayOvertime {
+  _id: string
+  status: 'pending' | 'approved' | 'rejected'
+  stage: 'content_manager' | 'hr'
+  minutes: number
+}
+export function sameDayOvertimeText(o: SameDayOvertime) {
+  if (o.status === 'approved') return `${o.minutes} min approved`
+  if (o.status === 'rejected') return `${o.minutes} min — not approved`
+  return `${o.minutes} min asked for — with ${o.stage === 'hr' ? 'HR' : 'the content manager'}`
+}
+
 export interface AttendanceModificationRequest {
   _id: string
   employee: { _id: string; firstName: string; lastName?: string } | string
@@ -24,6 +37,7 @@ export interface AttendanceModificationRequest {
   // Which tier must act next while pending — Unpaid Leave ends at 'ceo'.
   approvalStage?: 'content_manager' | 'hr' | 'ceo'
   status: AttendanceRequestStatus
+  overtime?: SameDayOvertime
   rejectionReason?: string
   resolvedBy?: string
   resolvedAt?: string
@@ -41,11 +55,14 @@ export interface CreateAttendanceRequestInput {
   requestedStatus?: RequestedStatus
   requestedHalfDayPeriod?: HalfDayPeriod
   requestedEarlyDeparture?: boolean
+  // Overtime worked on the same day, sent with it.
+  overtime?: { minutes: number; reason?: string }
 }
 
+// `overtimeError`: the correction went, the overtime didn't (and why).
 export async function createAttendanceRequest(
   input: CreateAttendanceRequestInput
-): Promise<{ request: AttendanceModificationRequest }> {
+): Promise<{ request: AttendanceModificationRequest; overtimeError?: string }> {
   const { data } = await apiClient.post('/attendance-requests', input)
   return data
 }

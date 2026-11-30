@@ -49,6 +49,10 @@ export function RequestModificationDialog() {
   const [date, setDate] = useState(dayValue())
   const [correction, setCorrection] = useState('')
   const [reason, setReason] = useState('')
+  // Overtime worked on the same day, sent in one go.
+  const [addOvertime, setAddOvertime] = useState(false)
+  const [overtimeMinutes, setOvertimeMinutes] = useState('')
+  const [overtimeReason, setOvertimeReason] = useState('')
   const createRequest = useCreateAttendanceRequest()
 
   const onSubmit = () => {
@@ -61,14 +65,23 @@ export function RequestModificationDialog() {
       toast.error('Please say why')
       return
     }
+    const minutes = Number(overtimeMinutes)
+    if (addOvertime && (!Number.isInteger(minutes) || minutes < 1)) {
+      toast.error('Enter the overtime in whole minutes')
+      return
+    }
     createRequest.mutate(
-      { date, reason, ...chosen.ask },
+      { date, reason, ...chosen.ask, ...(addOvertime ? { overtime: { minutes, reason: overtimeReason.trim() || undefined } } : {}) },
       {
-        onSuccess: () => {
-          toast.success('Request sent for approval')
+        onSuccess: ({ overtimeError }) => {
+          if (overtimeError) toast.warning(`Correction sent, but not the overtime: ${overtimeError}`)
+          else toast.success(addOvertime ? 'Correction and overtime sent for approval' : 'Request sent for approval')
           setOpen(false)
           setCorrection('')
           setReason('')
+          setAddOvertime(false)
+          setOvertimeMinutes('')
+          setOvertimeReason('')
         },
         onError: (err) =>
           toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Could not send request'),
@@ -89,7 +102,7 @@ export function RequestModificationDialog() {
           <DialogTitle>Request an attendance correction</DialogTitle>
           <DialogDescription>
             Pick the day and what it should be. Approving marks exactly that — it can't be changed later, only approved or
-            rejected. One request per day.
+            rejected. One correction per day — overtime for the same day can go with it.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -118,9 +131,29 @@ export function RequestModificationDialog() {
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              Worked extra time? Claim it with "Apply for leave / overtime" → Overtime on your dashboard.
-            </p>
+          </div>
+          <div className="grid gap-3 rounded-xl border border-border bg-secondary/30 p-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <input type="checkbox" className="size-4 accent-primary" checked={addOvertime} onChange={(e) => setAddOvertime(e.target.checked)} />
+              I also worked overtime that day
+            </label>
+            {addOvertime ? (
+              <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="requestOvertime">Minutes</Label>
+                  <Input id="requestOvertime" type="number" min={1} step={1} inputMode="numeric" placeholder="e.g. 90" value={overtimeMinutes} onChange={(e) => setOvertimeMinutes(e.target.value)} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="requestOvertimeReason">What was it for?</Label>
+                  <Input id="requestOvertimeReason" maxLength={1000} placeholder="Leave empty to use the reason below" value={overtimeReason} onChange={(e) => setOvertimeReason(e.target.value)} />
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Sent together, decided separately — the correction first, then the overtime. It counts only once HR approves it.
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Only overtime? Use "Apply for leave / overtime" on your dashboard.</p>
+            )}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="requestReason">Why?</Label>
@@ -135,7 +168,7 @@ export function RequestModificationDialog() {
         <DialogFooter>
           <Button onClick={onSubmit} disabled={createRequest.isPending}>
             {createRequest.isPending && <Loader2 className="size-4 animate-spin" />}
-            Send request
+            {addOvertime ? 'Send both' : 'Send request'}
           </Button>
         </DialogFooter>
       </DialogContent>

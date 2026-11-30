@@ -40,6 +40,22 @@ const create = {
       requestedMultiDayLeave: z.boolean().optional(),
       // Required only when requestedStatus is 'H' — see below.
       requestedHalfDayPeriod: z.enum(Object.values(ATTENDANCE_REQUEST_HALF_DAY_PERIOD)).optional(),
+      // Overtime worked on the same day, sent in one go — it becomes its own
+      // overtime request. `reason` falls back to the request's own.
+      overtime: z
+        .object({
+          minutes: z.coerce.number().int('Whole minutes only').min(1, 'Enter the overtime minutes').max(1440),
+          reason: z.string().trim().max(1000).optional(),
+        })
+        .optional(),
+    })
+    .refine((body) => !body.overtime || !body.endDate || body.endDate === body.date, {
+      message: 'Overtime can only be added for a single day',
+      path: ['overtime'],
+    })
+    .refine((body) => !body.overtime || (!body.requestedMultiDayLeave && body.requestedStatus !== 'O'), {
+      message: "A day off can't also have overtime",
+      path: ['overtime'],
     })
     .refine((body) => body.requestedStatus !== 'H' || Boolean(body.requestedHalfDayPeriod), {
       message: 'Choose which half of the day',

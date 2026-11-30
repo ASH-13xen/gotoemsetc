@@ -76,6 +76,35 @@ export async function listPendingAttendanceRequests(): Promise<AttendanceModific
   return data.requests
 }
 
+// Overtime asked for on the same day — its own request, decided on its own.
+export interface SameDayOvertime {
+  _id: string
+  status: 'pending' | 'approved' | 'rejected'
+  stage: 'content_manager' | 'hr'
+  minutes: number
+}
+export function sameDayOvertimeText(o: SameDayOvertime) {
+  if (o.status === 'approved') return `${o.minutes} min approved`
+  if (o.status === 'rejected') return `${o.minutes} min — not approved`
+  return `${o.minutes} min asked for — with ${o.stage === 'hr' ? 'HR' : 'the content manager'}`
+}
+
+// What a day that has happened should be — asked for with overtime, when the
+// day itself is wrong too. The same choices as EMS → Request Modification.
+export const DAY_CORRECTIONS: {
+  key: string
+  label: string
+  ask: { requestedStatus?: LeaveApplicationStatus; requestedHalfDayPeriod?: HalfDayPeriod; requestedEarlyDeparture?: boolean }
+}[] = [
+  { key: 'P', label: 'Present', ask: { requestedStatus: 'P' } },
+  { key: 'L', label: 'Late', ask: { requestedStatus: 'L' } },
+  { key: 'SL_morning', label: 'Short Leave — morning (before 11:30 AM)', ask: { requestedStatus: 'SL' } },
+  { key: 'SL_evening', label: 'Short Leave — evening (left early)', ask: { requestedEarlyDeparture: true } },
+  { key: 'H_first', label: 'Half Day — first half', ask: { requestedStatus: 'H', requestedHalfDayPeriod: 'first_half' } },
+  { key: 'H_second', label: 'Half Day — second half', ask: { requestedStatus: 'H', requestedHalfDayPeriod: 'second_half' } },
+  { key: 'W', label: 'Work From Home', ask: { requestedStatus: 'W' } },
+]
+
 export interface AttendanceModificationRequest {
   _id: string
   employee: { _id: string; firstName: string; lastName?: string } | string
@@ -104,6 +133,7 @@ export interface AttendanceModificationRequest {
   hrApprovedAt?: string
   // Attached by the list endpoints for structured leave applications only.
   monthlyCounts?: MonthlyLeaveCounts
+  overtime?: SameDayOvertime
   status: AttendanceRequestStatus
   rejectionReason?: string
   resolvedAt?: string
@@ -129,7 +159,9 @@ export async function createLeaveApplication(input: {
   requestedHalfDayPeriod?: HalfDayPeriod
   requestedEarlyDeparture?: boolean
   requestedMultiDayLeave?: boolean
-}): Promise<{ request: AttendanceModificationRequest }> {
+  // Overtime worked on the same (single) day, sent with it.
+  overtime?: { minutes: number; reason?: string }
+}): Promise<{ request: AttendanceModificationRequest; overtimeError?: string }> {
   const { data } = await apiClient.post('/attendance-requests', input)
   return data
 }

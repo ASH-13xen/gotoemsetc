@@ -8,6 +8,7 @@ import { useMyPendingCmReviews, useCmApproveRequest, useCmRejectRequest } from '
 import {
   HALF_DAY_PERIOD_LABEL,
   leaveApplicationLabel,
+  sameDayOvertimeText,
   type AttendanceModificationRequest,
 } from '@/api/attendanceRequests.api'
 import { MonthlyLeaveCountsNote } from './MonthlyLeaveCountsNote'
@@ -70,6 +71,11 @@ function RequestCard({ request }: { request: AttendanceModificationRequest }) {
         </div>
       </div>
       <p className="text-sm text-foreground/80">{request.reason}</p>
+      {request.overtime && (
+        <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800">
+          Overtime for the same day: <b>{sameDayOvertimeText(request.overtime)}</b>
+        </p>
+      )}
       {request.monthlyCounts && <MonthlyLeaveCountsNote counts={request.monthlyCounts} />}
 
       {!rejecting ? (

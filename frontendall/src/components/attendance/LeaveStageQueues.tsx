@@ -5,7 +5,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { can } from '@/lib/access'
 import type { StoredUser } from '@/lib/authStorage'
 import { usePendingLeaveAll } from '@/hooks/useAttendanceRequests'
-import { HALF_DAY_PERIOD_LABEL, leaveApplicationLabel, type AttendanceModificationRequest } from '@/api/attendanceRequests.api'
+import { HALF_DAY_PERIOD_LABEL, leaveApplicationLabel, sameDayOvertimeText, type AttendanceModificationRequest } from '@/api/attendanceRequests.api'
 import { AckButton, useAckScope } from '@/components/layout/ActionAck'
 import { ACTION_KEY } from '@/lib/actionKeys'
 
@@ -62,6 +62,11 @@ function Queue({
               </div>
             </div>
             {r.reason && <p className="line-clamp-2 text-sm text-foreground/80">{r.reason}</p>}
+            {r.overtime && (
+              <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800">
+                Overtime for the same day: <b>{sameDayOvertimeText(r.overtime)}</b>
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Link
                 to={LEAVE_PAGE}

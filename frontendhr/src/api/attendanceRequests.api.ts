@@ -80,6 +80,19 @@ export interface MonthlyLeaveCounts {
   pending: { late: number; shortLeave: number; halfDay: number }
 }
 
+// Overtime asked for on the same day — its own request, decided on its own.
+export interface SameDayOvertime {
+  _id: string
+  status: 'pending' | 'approved' | 'rejected'
+  stage: 'content_manager' | 'hr'
+  minutes: number
+}
+export function sameDayOvertimeText(o: SameDayOvertime) {
+  if (o.status === 'approved') return `${o.minutes} min approved`
+  if (o.status === 'rejected') return `${o.minutes} min — not approved`
+  return `${o.minutes} min asked for — with ${o.stage === 'hr' ? 'HR' : 'the content manager'}`
+}
+
 export interface AttendanceModificationRequest {
   _id: string
   employee: { _id: string; firstName: string; lastName?: string } | string
@@ -113,6 +126,7 @@ export interface AttendanceModificationRequest {
   } | null
   // Attached by the list endpoint for structured leave applications only.
   monthlyCounts?: MonthlyLeaveCounts
+  overtime?: SameDayOvertime
   status: AttendanceRequestStatus
   rejectionReason?: string
   resolvedAt?: string

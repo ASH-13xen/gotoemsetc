@@ -19,8 +19,16 @@ const create = asyncHandler(async (req, res) => {
   if (!req.user.employeeLink) {
     throw ApiError.badRequest('No employee record is linked to this account');
   }
-  const request = await attendanceRequestService.createRequest(req.user.employeeLink, req.body);
-  res.status(201).json({ request });
+  const out = await attendanceRequestService.createWithOvertime(req.user, req.body);
+  if (out.overtime) {
+    req.auditContext = {
+      action: 'overtimeRequest.apply',
+      resourceType: 'OvertimeRequest',
+      resourceId: out.overtime._id,
+      metadata: { date: req.body.date, minutes: req.body.overtime.minutes, withAttendanceRequest: String(out.request._id) },
+    };
+  }
+  res.status(201).json(out);
 });
 
 // Admins, HR, and mark_attendance holders see every request (optionally

@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import type { HalfDayPeriod, LeaveApplicationStatus } from './attendanceRequests.api'
 
 // Overtime has to be approved before it counts — content manager first
 // (when the team has one), then HR. See backend overtimeRequest.service.js.
@@ -32,6 +33,27 @@ export interface OvertimeReviewItem extends OvertimeRequest {
   // Their own overtime — someone else has to decide it.
   isOwn: boolean
   suggestedMinutes: number
+  // Every scan that day, oldest first. Not there from a server that doesn't send them yet.
+  scans?: string[]
+  // The attendance request for the same day, if there is one — decided on its own.
+  dayRequest?: {
+    _id: string
+    status: 'pending' | 'resolved'
+    approvalStage: 'content_manager' | 'hr' | 'ceo'
+    requestedStatus?: LeaveApplicationStatus
+    requestedHalfDayPeriod?: HalfDayPeriod
+    requestedEarlyDeparture?: boolean
+    requestedMultiDayLeave?: boolean
+  }
+}
+
+// The day's scans in a line — "1 scan: 9:44 am", or that there were none.
+export function scansText(scans: string[]) {
+  if (scans.length === 0) return 'No scans that day'
+  const times = scans.map((s) =>
+    new Date(s).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).toLowerCase()
+  )
+  return `${scans.length} scan${scans.length === 1 ? '' : 's'}: ${times.join(', ')}`
 }
 
 export interface OvertimeQueue {

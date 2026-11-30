@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 import { useAttendanceRequests, useResolveAttendanceRequest } from '@/hooks/useAttendanceRequests'
 import { STATUS_CONFIG } from './statusConfig'
 import type { AttendanceStatus } from '@/api/attendance.api'
-import type { AttendanceModificationRequest, RequestedStatus } from '@/api/attendanceRequests.api'
+import { sameDayOvertimeText, type AttendanceModificationRequest, type RequestedStatus } from '@/api/attendanceRequests.api'
 
 const NO_STATUS = '__none__'
 
@@ -114,6 +114,12 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
         </p>
       )}
       <p className="text-sm text-foreground/80">{request.reason}</p>
+      {request.overtime && (
+        <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800">
+          Overtime for the same day: <b>{sameDayOvertimeText(request.overtime)}</b>
+          {request.status === 'pending' && request.overtime.status === 'pending' && ' — decided on its own, after this.'}
+        </p>
+      )}
       {request.status === 'pending' && request.approvalStage === 'ceo' && (
         <p className="text-xs text-amber-600">
           Approved by HR — waiting for the CEO's final approval in HR Work → Leave Applications.

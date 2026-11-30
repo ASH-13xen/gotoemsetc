@@ -8,11 +8,13 @@ const notifyRecipients = require('./notifyRecipients.service');
 const attendanceService = require('./attendance.service');
 const orgTeams = require('./orgTeams.service');
 const approvalRouting = require('./approvalRouting.service');
+const sameDay = require('./sameDayRequests.service');
 const {
   ATTENDANCE_REQUEST_STATUS,
   ATTENDANCE_REQUEST_APPROVAL_STAGE,
   ATTENDANCE_STATUS,
   NOTIFICATION_TYPES,
+  OVERTIME_REQUEST_STATUS,
   USER_ROLES,
 } = require('../config/constants');
 const { isPastProbation } = require('../utils/probation');
@@ -22,6 +24,7 @@ const accessService = require('./access.service');
 const holidayRepository = require('../repositories/holiday.repository');
 const AttendanceModificationRequest = require('../models/AttendanceModificationRequest');
 const AttendanceRecord = require('../models/AttendanceRecord');
+const OvertimeRequest = require('../models/OvertimeRequest');
 const { dateKey, isOffDay } = require('../utils/attendanceDays');
 
 // Nobody approves, rejects or undoes their own leave or attendance request —
@@ -414,6 +417,25 @@ async function createRequest(
   return request;
 }
 
+// An attendance request, with overtime worked on the same day if they added
+// it — sent in one go, kept as two requests (each is decided on its own: the
+// minutes can be changed by a reviewer, the day's status can't). The overtime
+// is checked before anything is saved, so neither goes in alone.
+async function createWithOvertime(user, { overtime, ...input }) {
+  if (!overtime) return { request: await createRequest(user.employeeLink, input) };
+  const overtimeService = require('./overtimeRequest.service');
+  const ask = { date: input.date, minutes: overtime.minutes, reason: overtime.reason || input.reason };
+  await overtimeService.checkApply(user, ask);
+  const request = await createRequest(user.employeeLink, input);
+  try {
+    return { request, overtime: await overtimeService.apply(user, ask) };
+  } catch (err) {
+    // Only if the day's overtime was raised or decided in that instant: the
+    // request stands, and they are told about the overtime.
+    return { request, overtime: null, overtimeError: err.statusCode && err.statusCode < 500 ? err.message : 'The overtime could not be sent — apply for it again' };
+  }
+}
+
 // Before any list is read, pending requests are put where the Organisation
 // chart says they belong now (throttled — see approvalRouting.service.js).
 const keepRouted = () => approvalRouting.rerouteAll().catch(() => {});
@@ -421,7 +443,7 @@ const keepRouted = () => approvalRouting.rerouteAll().catch(() => {});
 async function listRequests({ employeeId, status } = {}) {
   await keepRouted();
   const requests = await attendanceRequestRepository.list({ employeeId, status });
-  return withMonthlyCounts(requests);
+  return sameDay.withOvertime(await withMonthlyCounts(requests));
 }
 
 async function notifyCeosOfUnpaidLeave(request) {
@@ -676,7 +698,7 @@ async function listPendingForContentManager(cmEmployeeId) {
     approvalStage: ATTENDANCE_REQUEST_APPROVAL_STAGE.CONTENT_MANAGER,
     employeeIds,
   });
-  return withMonthlyCounts(requests);
+  return sameDay.withOvertime(await withMonthlyCounts(requests));
 }
 
 // A request denied outright — no AttendanceRecord is ever touched, so there
@@ -736,6 +758,18 @@ function snapshotEntries(request) {
   return [{ date: request.date, snapshot: request.previousRecordSnapshot }];
 }
 
+// `before` is the day just before it was restored: only the approved minutes
+// as they stood then are kept — not ones a person has since changed by hand.
+async function keepApprovedOvertime(employeeId, date, before, record) {
+  const approved = await OvertimeRequest.findOne({ employee: employeeId, date, status: OVERTIME_REQUEST_STATUS.APPROVED }).lean();
+  if (!approved || !record || (before?.overtimeMinutes || 0) !== approved.approvedMinutes) return;
+  if (!record.status) {
+    const holidays = await holidayRepository.list({ from: date, to: date });
+    if (!isOffDay(date, new Set(holidays.filter((h) => h.type === 'holiday').map((h) => dateKey(h.date))))) return;
+  }
+  await AttendanceRecord.updateOne({ _id: record._id }, { $set: { overtimeMinutes: approved.approvedMinutes } });
+}
+
 // Undoes an approval non-destructively: restores each day's AttendanceRecord
 // to exactly the snapshot captured at resolution time (or, if that snapshot
 // was null, brings the record back to that same unmarked shell) — never
@@ -768,7 +802,12 @@ async function revokeRequest(id, revokedByUserId, actor) {
         continue;
       }
       // eslint-disable-next-line no-await-in-loop
-      await attendanceRepository.applySnapshot(request.employee, date, snapshot);
+      const restored = await attendanceRepository.applySnapshot(request.employee, date, snapshot);
+      // Overtime HR approved for the day is a decision of its own — undoing
+      // this one doesn't take it away. (A working day left with no status
+      // carries none until it has one again.)
+      // eslint-disable-next-line no-await-in-loop
+      await keepApprovedOvertime(request.employee, new Date(date), current, restored);
       // A day that had no record before goes back to the biometric: a past
       // day is worked out from its scans now (a holiday becomes Holiday);
       // today and later days are marked by the scans as usual.
@@ -807,6 +846,7 @@ async function listUnseenForEmployee(employeeId) {
 
 module.exports = {
   createRequest,
+  createWithOvertime,
   listRequests,
   resolveRequest,
   rejectRequest,

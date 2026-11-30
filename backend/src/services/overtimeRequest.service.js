@@ -10,6 +10,7 @@ const notifyRecipients = require('./notifyRecipients.service');
 const accessService = require('./access.service');
 const orgTeams = require('./orgTeams.service');
 const approvalRouting = require('./approvalRouting.service');
+const sameDay = require('./sameDayRequests.service');
 const { istDateKey } = require('../utils/istDate');
 const { needsOvertimeApproval, isAboveReviewThreshold } = require('../utils/overtimeApproval');
 const { can, isSelf } = require('../utils/roles');
@@ -113,7 +114,14 @@ async function notifyEmployee(request, type, title, message) {
 // An employee applying for overtime on a day (today or the last 2 days).
 // One request per day: applying on a day the scans already raised adds the
 // employee's own figure and reason to that same request.
-async function apply(user, { date: dateStr, minutes, reason }) {
+//
+// No scans are needed for it — a shoot elsewhere has none. The people
+// reviewing it decide, and nothing counts until HR approves.
+//
+// The checks, on their own: the attendance request a person sends with
+// overtime attached (attendanceRequest.service.js#createWithOvertime) runs
+// them first, so neither is saved unless both can be.
+async function checkApply(user, { date: dateStr }) {
   if (!user.employeeLink) throw ApiError.badRequest('No employee record is linked to this account');
   const employee = await employeeRepository.findById(user.employeeLink);
   if (!employee) throw ApiError.notFound('Employee not found');
@@ -137,6 +145,13 @@ async function apply(user, { date: dateStr, minutes, reason }) {
     if (existing.stage !== CONTENT_MANAGER && existing.cmApprovedBy) {
       throw ApiError.conflict('Overtime for this day is already with HR for approval');
     }
+  }
+  return { employee, date, record, existing };
+}
+
+async function apply(user, { date: dateStr, minutes, reason }) {
+  const { employee, date, record, existing } = await checkApply(user, { date: dateStr });
+  if (existing) {
     existing.appliedMinutes = minutes;
     existing.employeeReason = reason;
     await existing.save();
@@ -254,8 +269,17 @@ async function approve(user, id, { minutes, note }) {
 
   const approvedMinutes = minutes ?? suggestedMinutes(request);
   if (!approvedMinutes) throw ApiError.badRequest('Enter the overtime minutes to approve');
-  // Overtime can't sit on a working day with no status — HR marks the day first.
-  await attendanceService.assertStatusForOvertime(request.employee._id, request.date, { overtimeMinutes: approvedMinutes });
+  // Overtime can't sit on a working day with no status — HR marks the day
+  // first. When the person has asked for that day's status too, say so.
+  try {
+    await attendanceService.assertStatusForOvertime(request.employee._id, request.date, { overtimeMinutes: approvedMinutes });
+  } catch (err) {
+    const waiting = await sameDay.pendingFor(request.employee._id, request.date);
+    if (!waiting) throw err;
+    throw ApiError.conflict(
+      `${nameOf(request.employee)} has also asked for ${prettyDay(request.date)} to be marked, and that is still waiting — the day has no status yet. Decide that request first (Leave applications), then approve the overtime.`
+    );
+  }
 
   request.status = APPROVED;
   request.approvedMinutes = approvedMinutes;
@@ -316,6 +340,10 @@ async function reject(user, id, { reason }) {
 
 const shape = (user, docs) => accessService.shapeAttribution(user, docs, ATTRIBUTION);
 
+// What else an approver needs to see of the day: the attendance request for
+// it, and the scans.
+const forReview = async (requests) => sameDay.withScans(await sameDay.withDayRequest(requests));
+
 // What is waiting on this person: as a content manager (their teams'
 // requests) and/or as HR (everything at the HR step, plus — read-only —
 // what is still with a content manager).
@@ -352,9 +380,9 @@ async function listForApprover(user) {
       isOwn: own(d),
       suggestedMinutes: suggestedMinutes(d),
     }));
-  out.contentManager = await withOwn(out.contentManager);
-  out.hr = await withOwn(out.hr);
-  out.withContentManager = await withOwn(out.withContentManager);
+  out.contentManager = await forReview(await withOwn(out.contentManager));
+  out.hr = await forReview(await withOwn(out.hr));
+  out.withContentManager = await forReview(await withOwn(out.withContentManager));
   return out;
 }
 
@@ -392,12 +420,14 @@ async function listAll(user, { status, month, year, employee } = {}) {
   if (employee) query.employee = employee;
   // Who decided it shows only to those allowed to see it (decidedByInfo).
   const docs = await OvertimeRequest.find(query).sort({ date: -1, createdAt: -1 }).populate(POPULATE_REVIEW);
-  return (await shape(user, docs)).map(({ cmApprovedBy, ...d }) => ({
-    ...d,
-    cmApprovedByName: cmApprovedBy?.employeeLink ? nameOf(cmApprovedBy.employeeLink) : cmApprovedBy?.username || null,
-    isOwn: isSelf(user, d.employee?._id),
-    suggestedMinutes: suggestedMinutes(d),
-  }));
+  return forReview(
+    (await shape(user, docs)).map(({ cmApprovedBy, ...d }) => ({
+      ...d,
+      cmApprovedByName: cmApprovedBy?.employeeLink ? nameOf(cmApprovedBy.employeeLink) : cmApprovedBy?.username || null,
+      isOwn: isSelf(user, d.employee?._id),
+      suggestedMinutes: suggestedMinutes(d),
+    }))
+  );
 }
 
 // How many overtime decisions are still open for a month — shown before
@@ -407,6 +437,7 @@ async function countPendingForMonth({ month, year }) {
 }
 
 module.exports = {
+  checkApply,
   apply,
   raiseFromBiometric,
   approveAsContentManager,

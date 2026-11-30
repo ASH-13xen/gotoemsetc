@@ -37,4 +37,16 @@ function listForEmployeesOnDay(employeeIds, dayStart, dayEnd) {
   }).sort({ timestamp: 1 });
 }
 
-module.exports = { create, listRecent, listForEmployeeOnDay, listForEmployeesOnDay };
+// Scans for several days at once, each day with its own people — one query.
+// `end` is the start of the next day, so it is left out.
+function listForDays(days) {
+  if (days.length === 0) return Promise.resolve([]);
+  return DevicePunch.find({
+    $or: days.map(({ employeeIds, start, end }) => ({ timestamp: { $gte: start, $lt: end }, employee: { $in: employeeIds } })),
+  })
+    .select('employee timestamp')
+    .sort({ timestamp: 1 })
+    .lean();
+}
+
+module.exports = { create, listRecent, listForEmployeeOnDay, listForEmployeesOnDay, listForDays };

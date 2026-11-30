@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Check, Fingerprint, Hand, Hourglass, Loader2, Timer, X } from 'lucide-react'
+import { Check, Fingerprint, Hand, Hourglass, Loader2, ScanLine, Timer, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/hooks/useAuth'
 import { useApproveOvertime, useCmApproveOvertime, useOvertimeQueue, useRejectOvertime } from '@/hooks/useOvertimeRequests'
-import type { OvertimeReviewItem } from '@/api/overtimeRequests.api'
+import { leaveApplicationLabel } from '@/api/attendanceRequests.api'
+import { scansText, type OvertimeReviewItem } from '@/api/overtimeRequests.api'
 import { cn } from '@/lib/utils'
 import { AckButton, useAckScope } from '@/components/layout/ActionAck'
 import { ACTION_KEY } from '@/lib/actionKeys'
@@ -42,6 +43,16 @@ function Figures({ request }: { request: OvertimeReviewItem }) {
       {request.cmMinutes !== null && (
         <span className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-primary">
           Content manager says <b>{request.cmMinutes} min</b>
+        </span>
+      )}
+      {request.scans && (
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-lg px-2 py-1',
+            request.scans.length < 2 ? 'bg-amber-500/15 font-semibold text-amber-800' : 'bg-secondary text-muted-foreground'
+          )}
+        >
+          <ScanLine className="size-3 shrink-0" /> {scansText(request.scans)}
         </span>
       )}
     </div>
@@ -95,6 +106,13 @@ function Row({ request, mode }: { request: OvertimeReviewItem; mode: Mode }) {
         </span>
       </div>
       <Figures request={request} />
+      {request.dayRequest && (
+        <p className="mt-2 rounded-lg bg-sky-500/10 px-2.5 py-1.5 text-xs text-sky-900">
+          {request.dayRequest.status === 'pending' ? 'Also asked for this day: ' : 'This day was approved as: '}
+          <b>{leaveApplicationLabel(request.dayRequest) || 'a correction'}</b>
+          {request.dayRequest.status === 'pending' && ' — still waiting. If the day has no attendance yet, that is decided first.'}
+        </p>
+      )}
       {request.employeeReason && (
         <p className="mt-2 text-sm text-foreground">
           <span className="text-xs font-semibold text-muted-foreground">Employee: </span>“{request.employeeReason}”

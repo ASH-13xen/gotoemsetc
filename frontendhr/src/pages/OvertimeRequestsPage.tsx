@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, Fingerprint, Hand, Hourglass, Inbox, Loader2, Search, Timer, X } from 'lucide-react'
+import { Check, Fingerprint, Hand, Hourglass, Inbox, Loader2, ScanLine, Search, Timer, X } from 'lucide-react'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useApproveOvertime, useOvertimeRequests, useRejectOvertime } from '@/hooks/useOvertimeRequests'
-import type { OvertimeRequestItem } from '@/api/overtimeRequests.api'
+import { leaveApplicationLabel } from '@/api/attendanceRequests.api'
+import { scansText, type OvertimeRequestItem } from '@/api/overtimeRequests.api'
 
 // HR Work → Overtime requests. Overtime goes to the person's content manager
 // first (when they have one who can act), then to HR — only HR's approval
@@ -222,7 +223,24 @@ function OvertimeCard({ request, actionable }: { request: OvertimeRequestItem; a
             Content manager <b>{request.cmMinutes} min</b>
           </span>
         )}
+        {request.scans && (
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 rounded-lg px-2 py-1',
+              request.scans.length < 2 ? 'bg-amber-500/15 font-semibold text-amber-800' : 'bg-secondary text-muted-foreground'
+            )}
+          >
+            <ScanLine className="size-3 shrink-0" /> {scansText(request.scans)}
+          </span>
+        )}
       </div>
+      {request.dayRequest && (
+        <p className="rounded-lg bg-sky-500/10 px-2.5 py-1.5 text-xs text-sky-900">
+          {request.dayRequest.status === 'pending' ? 'Also asked for this day: ' : 'This day was approved as: '}
+          <b>{leaveApplicationLabel(request.dayRequest) || 'a correction'}</b>
+          {request.status === 'pending' && request.dayRequest.status === 'pending' && ' — still waiting. If the day has no attendance yet, decide that first in Leave applications.'}
+        </p>
+      )}
       {request.employeeReason && (
         <p className="text-sm text-foreground">
           <span className="text-xs font-semibold text-muted-foreground">Employee: </span>“{request.employeeReason}”

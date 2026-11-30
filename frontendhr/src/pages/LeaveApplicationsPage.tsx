@@ -32,6 +32,7 @@ import {
   SHORT_LEAVE_SECOND_HALF_LABEL,
   approvalMarks,
   leaveApplicationLabel,
+  sameDayOvertimeText,
 } from '@/api/attendanceRequests.api'
 import { MonthlyLeaveCountsNote } from '@/components/attendance/MonthlyLeaveCountsNote'
 import { useAuth } from '@/hooks/useAuth'
@@ -183,6 +184,12 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
         </div>
       </div>
       <p className="text-sm text-foreground/80">{request.reason}</p>
+      {request.overtime && (
+        <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800">
+          Overtime for the same day: <b>{sameDayOvertimeText(request.overtime)}</b>
+          {request.status === 'pending' && request.overtime.status === 'pending' && ' — decide this first, then the overtime in Overtime requests.'}
+        </p>
+      )}
       {request.monthlyCounts && <MonthlyLeaveCountsNote counts={request.monthlyCounts} />}
       {request.status === 'rejected' && request.rejectionReason && (
         <p className="text-xs text-muted-foreground">Reason: {request.rejectionReason}</p>

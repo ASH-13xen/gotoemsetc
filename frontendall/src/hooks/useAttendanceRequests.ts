@@ -33,8 +33,10 @@ export function useCreateLeaveApplication() {
       requestedHalfDayPeriod?: HalfDayPeriod
       requestedEarlyDeparture?: boolean
       requestedMultiDayLeave?: boolean
+      overtime?: { minutes: number; reason?: string }
     }) => attendanceRequestsApi.createLeaveApplication(input),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['overtime-requests'] })
       queryClient.invalidateQueries({ queryKey: UNSEEN_KEY })
       queryClient.invalidateQueries({ queryKey: MY_REQUESTS_KEY })
       queryClient.invalidateQueries({ queryKey: ['monthly-leave-counts'] })
