@@ -1,7 +1,7 @@
 const User = require('../models/User');
 const OrgNode = require('../models/OrgNode');
 const { USER_ROLES, TEAM_MEMBER_ROLE } = require('../config/constants');
-const { ACCESS, accessForRoles, ROLE_RANK, ROLE_LABEL } = require('../config/access');
+const { ACCESS, accessForRoles, accessForEmployeeCode, ROLE_RANK, ROLE_LABEL } = require('../config/access');
 
 // ---------------------------------------------------------------------------
 // Works out, live, what each signed-in person may do: their login's role
@@ -98,7 +98,7 @@ async function resolveUser(userId) {
 
   const user = await User.findById(userId)
     .select('username role permissions employeeLink isActive')
-    .populate('employeeLink', 'firstName lastName status isCoordinator worksFromHome')
+    .populate('employeeLink', 'firstName lastName employeeCode status isCoordinator worksFromHome')
     .lean();
   let value = null;
   if (user && user.isActive) {
@@ -115,7 +115,14 @@ async function resolveUser(userId) {
       role: user.role,
       roles,
       postRoles: fromPosts,
-      access: [...new Set([...accessForRoles(roles), ...(flagGiver ? [ACCESS.PERFORMANCE_FLAGS_GIVE] : [])])],
+      access: [
+        ...new Set([
+          ...accessForRoles(roles),
+          ...(flagGiver ? [ACCESS.PERFORMANCE_FLAGS_GIVE] : []),
+          // Named people's extra access (config/access.js#ACCESS_BY_EMPLOYEE_CODE).
+          ...accessForEmployeeCode(employee?.employeeCode),
+        ]),
+      ],
       isCoordinator: Boolean(employee?.isCoordinator),
       worksFromHome: Boolean(employee?.worksFromHome),
       isContentManager,

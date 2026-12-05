@@ -22,6 +22,7 @@ export type AccessKey =
   | 'org_chart_edit'
   | 'calendar_see_all'
   | 'direct_document_upload'
+  | 'product_ideas'
 
 export function can(user: StoredUser | null | undefined, key: AccessKey): boolean {
   return Boolean(user?.access?.includes(key))

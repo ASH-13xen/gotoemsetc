@@ -7,6 +7,7 @@ import {
   Flag,
   LayoutDashboard,
   LayoutList,
+  Lightbulb,
   LogOut,
   Menu,
   Network,
@@ -85,6 +86,8 @@ export function ShellLayout({
     ...(can(user, "performance_flags_give")
       ? [{ to: "/performance-flags", label: "Performance Flags", icon: Flag }]
       : []),
+    // Admin, the CEO and named people (backend config/access.js).
+    ...(can(user, "product_ideas") ? [{ to: "/product-ideas", label: "Product ideas", icon: Lightbulb }] : []),
     ...(can(user, "audit_log") ? [{ to: "/audit-log", label: "Audit Log", icon: ShieldAlert }] : []),
     // Everyone can view the chart; only admin can change it.
     { to: "/organisation", label: "Organisation", icon: Network },

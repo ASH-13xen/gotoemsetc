@@ -52,6 +52,8 @@ const ACCESS = {
   CALENDAR_SEE_ALL: 'calendar_see_all',
   // Attaching a document to an employee directly (no request link).
   DIRECT_DOCUMENT_UPLOAD: 'direct_document_upload',
+  // Product ideas tab — a plain list of product ideas to keep track of.
+  PRODUCT_IDEAS: 'product_ideas',
 };
 
 const GRANTS = {
@@ -72,6 +74,14 @@ const GRANTS = {
   [ACCESS.ORG_CHART_EDIT]: [R.ADMIN],
   [ACCESS.CALENDAR_SEE_ALL]: [R.ADMIN],
   [ACCESS.DIRECT_DOCUMENT_UPLOAD]: [R.ADMIN],
+  [ACCESS.PRODUCT_IDEAS]: [R.ADMIN, R.CEO],
+};
+
+// Access given to named people on top of what their roles give, keyed by
+// employee code — for the few things that go to a person, not a post.
+const ACCESS_BY_EMPLOYEE_CODE = {
+  // Ashank Mishra — Product ideas, for now.
+  1111: [ACCESS.PRODUCT_IDEAS],
 };
 
 // Roles a post in the Organisation chart may give. Never admin, never
@@ -117,4 +127,8 @@ function accessForRoles(roles) {
     .map(([key]) => key);
 }
 
-module.exports = { ACCESS, GRANTS, GRANTABLE_ROLES, ROLE_RANK, ROLE_LABEL, accessForRoles };
+function accessForEmployeeCode(code) {
+  return code ? ACCESS_BY_EMPLOYEE_CODE[String(code).trim()] || [] : [];
+}
+
+module.exports = { ACCESS, GRANTS, GRANTABLE_ROLES, ROLE_RANK, ROLE_LABEL, accessForRoles, accessForEmployeeCode };

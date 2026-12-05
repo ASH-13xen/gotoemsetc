@@ -19,6 +19,7 @@ import CalendarInvitePage from '@/pages/CalendarInvitePage'
 import SignDocumentPage from '@/pages/SignDocumentPage'
 import VerifyDocumentPage from '@/pages/VerifyDocumentPage'
 import MyDevicesPage from '@/pages/MyDevicesPage'
+import ProductIdeasPage from '@/pages/ProductIdeasPage'
 import { ShellLayout } from '@/components/layout/ShellLayout'
 import { ensureRemoteStyles } from '@/lib/remoteStyles'
 
@@ -150,6 +151,18 @@ export default function App() {
                     <RequireAccess access="audit_log">
                       <ShellLayout section="Audit Log">
                         <AuditLogPage />
+                      </ShellLayout>
+                    </RequireAccess>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/product-ideas"
+                element={
+                  <RequireAuth>
+                    <RequireAccess access="product_ideas">
+                      <ShellLayout section="Product ideas">
+                        <ProductIdeasPage />
                       </ShellLayout>
                     </RequireAccess>
                   </RequireAuth>

@@ -91,6 +91,8 @@ router.use('/events', requireAccess(ACCESS.EVENTS), eventRoutes);
 router.use('/device-punches', devicePunchRoutes);
 // A Team Leader's or Content Manager's "My team" list for attendance.
 router.use('/team-attendance', require('./teamAttendance.routes'));
+// The Product ideas tab — admin, the CEO and named people (config/access.js).
+router.use('/product-ideas', requireAccess(ACCESS.PRODUCT_IDEAS), require('./productIdea.routes'));
 // HR Work → Devices (company phones, laptops…); a holder's own devices under /devices/mine.
 router.use('/devices', deviceRoutes);
 // E-signing generated documents (the signing page itself is under /public).
