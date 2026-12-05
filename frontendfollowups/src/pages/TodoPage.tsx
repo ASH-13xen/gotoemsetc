@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Archive, ArrowDown, ArrowUp, ArrowUpDown, AtSign, CalendarDays, Check, CheckCheck, ChevronDown, CircleAlert, GripVertical, Grid2x2, LayoutList, List as ListIcon, Loader2, LogOut, MoreHorizontal, Plus, Share2, Ticket as TicketIcon, Trash2, UserRound, X } from 'lucide-react'
@@ -78,6 +78,23 @@ function dueLabel(iso: string | null) {
   if (days < 7) return d.toLocaleDateString('en-IN', { weekday: 'short' })
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
+// Sorting the to-dos: a list in its own (dragged) order or by due date; the
+// views (Today, To verify, Assigned to me) by due date or grouped by list.
+// Remembered on this device, one choice for lists and one for the views.
+type TodoSort = 'order' | 'date' | 'list'
+const SORT_KEY = 'todo.sort'
+const dueTime = (i: TodoItem) => (i.dueAt ? new Date(i.dueAt).getTime() : Number.POSITIVE_INFINITY)
+// Soonest due first; no due date last.
+const byDue = (a: TodoItem, b: TodoItem) => dueTime(a) - dueTime(b) || a.order - b.order || a.createdAt.localeCompare(b.createdAt)
+function readSort(): { list: TodoSort; view: TodoSort } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SORT_KEY) || '{}') as { list?: TodoSort; view?: TodoSort }
+    return { list: saved.list === 'date' ? 'date' : 'order', view: saved.view === 'list' ? 'list' : 'date' }
+  } catch {
+    return { list: 'order', view: 'date' }
+  }
+}
+
 const isLate = (i: TodoItem) => Boolean(i.dueAt && i.state !== 'verified' && startOfDay(new Date(i.dueAt)) < startOfDay(new Date()))
 const isToday = (i: TodoItem) => Boolean(i.dueAt && i.state !== 'verified' && dayKey(new Date(i.dueAt)) === dayKey(new Date()))
 
@@ -730,6 +747,27 @@ export default function TodoPage() {
   const [newList, setNewList] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [showDone, setShowDone] = useState(false)
+  const [sortPref, setSortPref] = useState(readSort)
+  const sortMode: TodoSort = listId ? sortPref.list : sortPref.view
+  const sorts: [TodoSort, string][] = listId
+    ? [
+        ['order', 'Your order'],
+        ['date', 'By date'],
+      ]
+    : [
+        ['date', 'By date'],
+        ['list', 'By list'],
+      ]
+  const chooseSort = (sort: TodoSort) => {
+    const next = { ...sortPref, [listId ? 'list' : 'view']: sort }
+    setSortPref(next)
+    try {
+      localStorage.setItem(SORT_KEY, JSON.stringify(next))
+    } catch {
+      /* private mode — the choice lasts for this visit */
+    }
+  }
+  const arrange = (xs: TodoItem[]) => (sortMode === 'order' ? xs : [...xs].sort(byDue))
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -747,9 +785,9 @@ export default function TodoPage() {
   const onList = useMemo(() => (current ? [current.host, ...current.members].filter(Boolean) as TodoPerson[] : []), [current])
   const quick = parseQuick(draft, onList)
   const canAdd = Boolean(current && !current.archived && (current.role === 'host' || current.membersCanAdd))
-  const open = items.filter((i) => i.state === 'open')
-  const waiting = items.filter((i) => i.state === 'done')
-  const done = items.filter((i) => i.state === 'verified')
+  const open = arrange(items.filter((i) => i.state === 'open'))
+  const waiting = arrange(items.filter((i) => i.state === 'done'))
+  const done = arrange(items.filter((i) => i.state === 'verified'))
 
   // Reordering the open items of a list: drag, or Move up / down in the details.
   const [dragId, setDragId] = useState<string | null>(null)
@@ -771,7 +809,7 @@ export default function TodoPage() {
     placeAt(id, target._id, dir < 0 ? 'before' : 'after')
   }
   const dragFor = (item: TodoItem): RowDrag | undefined =>
-    !current || current.archived
+    !current || current.archived || sortMode !== 'order'
       ? undefined
       : {
           draggable: item.can.edit,
@@ -902,6 +940,31 @@ export default function TodoPage() {
   const heading = current ? current.title : VIEWS.find((v) => v.key === (viewKey || 'today'))?.label
   const loading = listId ? list.isLoading : view.isLoading
   const showList = !listId
+
+  // The rows of a section — grouped under each list's name when sorted by list
+  // (lists in the order of the left-hand rail), otherwise one run.
+  const listRank = new Map(ordered.map((l, i) => [l._id, i]))
+  const rowsOf = (xs: TodoItem[], draggable = false) => {
+    const row = (i: TodoItem, withList: boolean) => <ItemRow key={i._id} item={i} selected={sel === i._id} showList={withList} onOpen={() => setSel(i._id)} drag={draggable ? dragFor(i) : undefined} />
+    if (sortMode !== 'list') return xs.map((i) => row(i, showList))
+    const groups = new Map<string, { title: string; color: string; items: TodoItem[] }>()
+    for (const i of xs) {
+      const g = groups.get(i.list) || { title: i.listTitle, color: i.listColor, items: [] }
+      g.items.push(i)
+      groups.set(i.list, g)
+    }
+    return [...groups.entries()]
+      .sort(([a, x], [b, y]) => (listRank.get(a) ?? 1e9) - (listRank.get(b) ?? 1e9) || x.title.localeCompare(y.title))
+      .map(([id, g]) => (
+        <Fragment key={id}>
+          <li className="flex items-center gap-1.5 px-2 pt-2 pb-0.5 text-[11px] font-bold text-muted-foreground first:pt-1">
+            <span className="size-2 rounded-sm" style={{ background: g.color }} />
+            {g.title} · {g.items.length}
+          </li>
+          {g.items.map((i) => row(i, false))}
+        </Fragment>
+      ))
+  }
 
   const railLink = (active: boolean) => cn('flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13.5px] font-semibold transition', active ? 'bg-primary/8 text-foreground ring-1 ring-primary/20' : 'text-foreground/85 hover:bg-secondary/60')
 
@@ -1085,6 +1148,16 @@ export default function TodoPage() {
                     </PopoverContent>
                   </Popover>
                 )}
+                {layout === 'list' && (
+                  <div role="group" aria-label="Sort by" className="inline-flex items-center rounded-xl bg-secondary/70 p-0.5">
+                    <ArrowUpDown className="mx-1.5 size-3.5 text-muted-foreground" aria-hidden />
+                    {sorts.map(([k, label]) => (
+                      <button key={k} type="button" aria-pressed={sortMode === k} onClick={() => chooseSort(k)} className={cn('inline-flex h-7 items-center rounded-[10px] px-2.5 text-xs font-bold transition', sortMode === k ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div role="group" aria-label="Layout" className="inline-flex rounded-xl bg-secondary/70 p-0.5">
                   {(
                     [
@@ -1158,14 +1231,10 @@ export default function TodoPage() {
             ) : (
               <div className="grid gap-3">
                 <Section title="To do" count={open.length}>
-                  {open.map((i) => (
-                    <ItemRow key={i._id} item={i} selected={sel === i._id} showList={showList} onOpen={() => setSel(i._id)} drag={dragFor(i)} />
-                  ))}
+                  {rowsOf(open, true)}
                 </Section>
                 <Section title={current ? (current.role === 'host' ? 'Waiting for your check' : `Waiting for ${current.host?.name?.split(' ')[0] || 'the host'}’s check`) : 'Waiting for a check'} tone="text-amber-700" count={waiting.length}>
-                  {waiting.map((i) => (
-                    <ItemRow key={i._id} item={i} selected={sel === i._id} showList={showList} onOpen={() => setSel(i._id)} />
-                  ))}
+                  {rowsOf(waiting)}
                 </Section>
                 {done.length > 0 && (
                   <div>
@@ -1175,9 +1244,7 @@ export default function TodoPage() {
                     </button>
                     {showDone && (
                       <ul className="grid gap-0.5 rounded-2xl border border-border bg-card p-1">
-                        {done.map((i) => (
-                          <ItemRow key={i._id} item={i} selected={sel === i._id} showList={showList} onOpen={() => setSel(i._id)} />
-                        ))}
+                        {rowsOf(done)}
                       </ul>
                     )}
                   </div>
@@ -1195,7 +1262,7 @@ export default function TodoPage() {
         <SheetContent showCloseButton={false} className="max-w-[520px] sm:w-[520px]" onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
           <SheetTitle className="sr-only">To-do</SheetTitle>
           <SheetDescription className="sr-only">The to-do's details — change anything here.</SheetDescription>
-          {sel && <ItemDetails key={sel} id={sel} people={peopleFor(sel)} lists={ordered} onClose={() => setSel(null)} onMove={current ? (dir) => moveBy(sel, dir) : undefined} />}
+          {sel && <ItemDetails key={sel} id={sel} people={peopleFor(sel)} lists={ordered} onClose={() => setSel(null)} onMove={current && sortMode === 'order' ? (dir) => moveBy(sel, dir) : undefined} />}
         </SheetContent>
       </Sheet>
     </>
