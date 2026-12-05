@@ -1112,10 +1112,14 @@ export default function TodoPage() {
                       .catch(fail)
                   }}
                 >
-                  <label className="flex h-11 items-center gap-2.5 rounded-xl border border-border bg-background px-3 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
-                    <Plus className="size-4 text-muted-foreground" />
-                    <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a to-do — “tomorrow”, “fri” or “@name” work too — then Enter" aria-label="Add a to-do" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
-                    {addItem.isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+                  <label className="flex h-11 items-center gap-2.5 rounded-xl border border-border bg-background pr-1.5 pl-3 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
+                    <Plus className="size-4 shrink-0 text-muted-foreground" />
+                    <input value={draft} onChange={(e) => setDraft(e.target.value)} enterKeyHint="send" placeholder="Add a to-do — “tomorrow”, “fri” or “@name” work too" aria-label="Add a to-do" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                    {/* Phones have no Enter key to rely on, so a button to tap. Pressing it keeps
+                        the typing in the box, so the keyboard stays up for the next to-do. */}
+                    <Button type="submit" size="sm" onMouseDown={(e) => e.preventDefault()} disabled={!quick.text || addItem.isPending} className="h-8 shrink-0 rounded-lg px-3">
+                      {addItem.isPending ? <Loader2 className="size-4 animate-spin" /> : 'Add'}
+                    </Button>
                   </label>
                   {(quick.due || quick.who) && (
                     <div className="flex flex-wrap gap-1.5 pl-1">
