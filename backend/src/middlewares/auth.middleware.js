@@ -5,6 +5,7 @@ const { hasRole, can, isSelf } = require('../utils/roles');
 const { USER_ROLES, PERMISSIONS } = require('../config/constants');
 const { ACCESS } = require('../config/access');
 const accessService = require('../services/access.service');
+const teamAttendance = require('../services/teamAttendance.service');
 
 // Besides the signature, the account must still exist and be active — so a
 // credential deleted by hand, or revoked by off-boarding the employee (see
@@ -91,6 +92,26 @@ function requireSelfOrPermission(permission, paramName = 'id', source = 'params'
   };
 }
 
+// Reading someone's attendance (calendar, totals, the day's scans): as
+// requireSelfOrPermission(mark_attendance), plus a Team Leader or Content
+// Manager for anyone below their box in the Organisation chart — the
+// attendance only (services/teamAttendance.service.js).
+function requireAttendanceViewAccess(paramName = 'id', source = 'params') {
+  return async (req, res, next) => {
+    try {
+      if (!req.user) return next(ApiError.unauthorized());
+      if (can(req.user, ACCESS.EMS_ALL)) return next();
+      const target = req[source][paramName];
+      if (isSelf(req.user, target)) return next();
+      if (req.user.permissions.includes(PERMISSIONS.MARK_ATTENDANCE)) return next();
+      if (await teamAttendance.canSee(req.user, target)) return next();
+      return next(ApiError.forbidden());
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
+
 // Approving/rejecting/revoking leave and attendance requests: HRMS, or a
 // credential granted mark_attendance.
 function requireAttendanceApprovalAccess() {
@@ -159,6 +180,7 @@ module.exports = {
   requireSelfOrAdmin,
   requirePermission,
   requireSelfOrPermission,
+  requireAttendanceViewAccess,
   requireAttendanceApprovalAccess,
   requireHrWorkAccess,
   requireOperationsAccess,

@@ -18,6 +18,7 @@ const {
   requireSelfOrAdmin,
   requirePermission,
   requireSelfOrPermission,
+  requireAttendanceViewAccess,
   requireDirectoryAccess,
   requireSelfOrDirectoryAccess,
 } = require('../middlewares/auth.middleware');
@@ -168,8 +169,9 @@ router.get(
   employeeController.activity
 );
 
-// Marking attendance needs mark_attendance; reading is self, admin, or
-// mark_attendance (you need to see it before you can decide what to mark).
+// Marking attendance needs mark_attendance; reading is self, admin,
+// mark_attendance (you need to see it before you can decide what to mark),
+// or a Team Leader / Content Manager for the people below them in the chart.
 router.post(
   '/:id/attendance',
   requirePermission(PERMISSIONS.MARK_ATTENDANCE),
@@ -178,13 +180,13 @@ router.post(
 );
 router.get(
   '/:id/attendance',
-  requireSelfOrPermission(PERMISSIONS.MARK_ATTENDANCE),
+  requireAttendanceViewAccess(),
   validate(attendanceValidator.listForEmployee),
   attendanceController.listForEmployee
 );
 router.get(
   '/:id/attendance/summary',
-  requireSelfOrPermission(PERMISSIONS.MARK_ATTENDANCE),
+  requireAttendanceViewAccess(),
   validate(attendanceValidator.getSummary),
   attendanceController.getSummary
 );

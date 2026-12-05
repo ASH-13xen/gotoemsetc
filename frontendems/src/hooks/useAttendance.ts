@@ -25,6 +25,16 @@ export function useAttendanceMarkedToday(options?: { enabled?: boolean }) {
   })
 }
 
+// The people a Team Leader or Content Manager may see the attendance of.
+export function useTeamAttendancePeople(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: ['team-attendance-people'],
+    queryFn: () => attendanceApi.getTeamAttendancePeople(),
+    enabled: options?.enabled ?? true,
+    staleTime: 60_000,
+  })
+}
+
 export function useMarkAttendance(employeeId: string) {
   const queryClient = useQueryClient()
   return useMutation({

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { CalendarDays, CheckCircle2 } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Users } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -12,9 +12,11 @@ import { DevicePunchFeed } from '@/components/attendance/DevicePunchFeed'
 import { RequestModificationDialog } from '@/components/attendance/RequestModificationDialog'
 import { AttendanceRequestsPanel } from '@/components/attendance/AttendanceRequestsPanel'
 import { useEmployee, useEmployees } from '@/hooks/useEmployees'
-import { useAttendanceMarkedToday } from '@/hooks/useAttendance'
+import { useAttendanceMarkedToday, useTeamAttendancePeople } from '@/hooks/useAttendance'
 import { useAuth } from '@/hooks/useAuth'
 import { hasPermission } from '@/lib/permissions'
+import { cn } from '@/lib/utils'
+import type { TeamAttendancePerson } from '@/api/attendance.api'
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value)
@@ -30,6 +32,13 @@ export default function AttendancePage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const canManage = hasPermission(user, 'mark_attendance')
+  const isSelf = Boolean(employeeId) && employeeId === user?.employeeLink
+  // A Team Leader or Content Manager also sees the attendance of the people
+  // below them in the chart — the attendance only, not the rest of their record.
+  const { data: teamData } = useTeamAttendancePeople({ enabled: !canManage && Boolean(user?.employeeLink) })
+  const team = teamData?.people ?? []
+  const leadsTeam = !canManage && team.length > 0
+  const teamPerson = team.find((p) => p._id === employeeId)
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 300)
 
@@ -37,7 +46,8 @@ export default function AttendancePage() {
     { search: debouncedSearch || undefined, limit: 100 },
     { enabled: canManage }
   )
-  const { data: selectedEmployeeData } = useEmployee(employeeId)
+  // Someone else's record is read only by those who may see it (not a Team Leader).
+  const { data: selectedEmployeeData } = useEmployee(canManage || isSelf ? employeeId : undefined)
   const { data: markedTodayData } = useAttendanceMarkedToday({ enabled: canManage })
 
   const markedTodayIds = useMemo(() => new Set(markedTodayData?.employeeIds ?? []), [markedTodayData])
@@ -65,7 +75,7 @@ export default function AttendancePage() {
         }
       />
 
-      {!canManage && (
+      {!canManage && isSelf && (
         <div className="flex justify-end">
           <RequestModificationDialog />
         </div>
@@ -126,19 +136,92 @@ export default function AttendancePage() {
             <AttendanceRequestsPanel />
           </div>
         </div>
-      ) : (
-        employeeId && (
-          <div className="space-y-6">
-            {selectedEmployee?.worksFromHome && (
-              <p className="rounded-xl bg-violet-500/10 px-4 py-3 text-sm text-violet-700">
-                You work from home: a working day with no scans is marked Work From Home. If you scan in, the day is marked from your
-                scans as usual. Apply for leave for any day you're off.
-              </p>
-            )}
-            <AttendancePair employeeId={employeeId} showViewFullButton={false} />
+      ) : leadsTeam ? (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          <div className="lg:col-span-1">
+            <TeamList meId={user?.employeeLink ?? ''} meName={user?.displayName} people={team} activeId={employeeId} onSelect={(id) => navigate(`/attendance/${id}`)} />
           </div>
-        )
+          <div className="space-y-6 lg:col-span-2">
+            {isSelf ? (
+              <OwnAttendance employeeId={employeeId!} worksFromHome={Boolean(selectedEmployee?.worksFromHome)} />
+            ) : (
+              employeeId && (
+                <>
+                  <Card className="p-5">
+                    <p className="text-xs text-muted-foreground">Viewing attendance for</p>
+                    <h2 className="text-lg font-semibold text-foreground">{teamPerson ? `${teamPerson.firstName} ${teamPerson.lastName}`.trim() : '…'}</h2>
+                    {teamPerson?.posts.length ? <p className="text-xs text-muted-foreground">{teamPerson.posts.join(' · ')}</p> : null}
+                  </Card>
+                  <AttendancePair employeeId={employeeId} showViewFullButton={false} />
+                </>
+              )
+            )}
+          </div>
+        </div>
+      ) : (
+        employeeId && <OwnAttendance employeeId={employeeId} worksFromHome={Boolean(selectedEmployee?.worksFromHome)} />
       )}
+    </div>
+  )
+}
+
+// Your own calendar and totals.
+function OwnAttendance({ employeeId, worksFromHome }: { employeeId: string; worksFromHome: boolean }) {
+  return (
+    <div className="space-y-6">
+      {worksFromHome && (
+        <p className="rounded-xl bg-violet-500/10 px-4 py-3 text-sm text-violet-700">
+          You work from home: a working day with no scans is marked Work From Home. If you scan in, the day is marked from your
+          scans as usual. Apply for leave for any day you're off.
+        </p>
+      )}
+      <AttendancePair employeeId={employeeId} showViewFullButton={false} />
+    </div>
+  )
+}
+
+// A Team Leader's or Content Manager's list: themself, then everyone below
+// them in the organisation chart.
+function TeamList({
+  meId,
+  meName,
+  people,
+  activeId,
+  onSelect,
+}: {
+  meId: string
+  meName?: string
+  people: TeamAttendancePerson[]
+  activeId?: string
+  onSelect: (employeeId: string) => void
+}) {
+  const row = (id: string, name: string, detail: string) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => onSelect(id)}
+      className={cn(
+        'w-full border-l-2 border-transparent p-3.5 text-left transition-colors hover:bg-secondary/40',
+        activeId === id && 'border-primary bg-secondary/40'
+      )}
+    >
+      <p className="text-sm font-medium uppercase text-foreground">{name}</p>
+      {detail && <p className="mt-0.5 text-xs uppercase text-muted-foreground">{detail}</p>}
+    </button>
+  )
+  return (
+    <div className="flex max-h-[calc(100vh-260px)] flex-col overflow-hidden rounded-xl border border-border">
+      <div className="flex items-start gap-2.5 border-b border-border p-3.5">
+        <Users className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div>
+          <p className="text-sm font-semibold text-foreground">My team · {people.length}</p>
+          <p className="text-xs text-muted-foreground">Everyone below you in the organisation chart. You see their attendance only.</p>
+        </div>
+      </div>
+      <div className="divide-y divide-border overflow-y-auto">
+        {row(meId, meName ? `${meName} (you)` : 'You', 'Your own attendance')}
+        {people.map((p) => row(p._id, `${p.firstName} ${p.lastName}`.trim(), p.posts.join(' · ')))}
+      </div>
     </div>
   )
 }

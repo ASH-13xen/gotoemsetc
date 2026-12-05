@@ -108,6 +108,22 @@ export async function getAttendanceSummary(
   return data
 }
 
+// A Team Leader's or Content Manager's people: everyone below them in the
+// Organisation chart, whose attendance (and nothing else) they may see.
+// Empty for everyone else. See backend teamAttendance.service.js.
+export interface TeamAttendancePerson {
+  _id: string
+  firstName: string
+  lastName: string
+  // The boxes they hold under this person, e.g. "Social Media Manager 1".
+  posts: string[]
+}
+
+export async function getTeamAttendancePeople(): Promise<{ people: TeamAttendancePerson[] }> {
+  const { data } = await apiClient.get('/team-attendance/people')
+  return data
+}
+
 // Employee ids that already have today's attendance marked — drives the
 // Attendance page's "already marked" badge and bottom-of-list sort.
 export async function getAttendanceMarkedToday(): Promise<{ employeeIds: string[] }> {

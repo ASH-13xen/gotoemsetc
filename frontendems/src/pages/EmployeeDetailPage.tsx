@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Controller, useForm, type Path } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FileText, FileUp, KeyRound, Loader2, Save, Send, Wallet } from 'lucide-react'
+import { FileText, FileUp, KeyRound, Loader2, Save, Send, Users, Wallet } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -40,6 +40,7 @@ import { can } from '@/lib/access'
 import { useCompleteProbation, useEmployee, usePromote, useUpdateEmployee } from '@/hooks/useEmployees'
 import { LetterDialog } from '@/components/employees/LetterDialog'
 import { useUploadedDocuments } from '@/hooks/useUploadRequests'
+import { useTeamAttendancePeople } from '@/hooks/useAttendance'
 import { BLOOD_GROUPS, getOrgNodes, type Address, type Employee, type EmployeeStatus, type EmploymentType, type OrgNode } from '@/api/employees.api'
 
 type AddressForm = {
@@ -334,6 +335,9 @@ function EmployeeDetailForm({ employee, employeeId }: { employee: Employee; empl
   const canViewSalary = hasPermission(user, 'view_salary_slip')
   const canEditDetails = hasPermission(user, 'edit_employee_details')
   const isOwnRecord = user?.employeeLink === employeeId
+  // A Team Leader or Content Manager: the people below them whose attendance they may see.
+  const { data: myTeam } = useTeamAttendancePeople({ enabled: isOwnRecord && !hasPermission(user, 'mark_attendance') })
+  const myTeamCount = myTeam?.people.length ?? 0
   const { data: uploadedDocsData } = useUploadedDocuments(employeeId, { enabled: canRequestDocs })
   const photoDoc = uploadedDocsData?.uploadedDocuments.find((d) => d.docType === 'photo')
   // The letter that completed probation (newest first) — offers its day when
@@ -1168,6 +1172,17 @@ function EmployeeDetailForm({ employee, employeeId }: { employee: Employee; empl
       {/* ---- Attendance */}
       <Section title="Attendance" open={sections.isOpen('attendance')} onToggle={() => sections.toggle('attendance')}>
         <div className="grid gap-4">
+          {isOwnRecord && myTeamCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/30 px-4 py-3">
+              <p className="text-sm text-foreground">
+                You can see the attendance of the {myTeamCount} {myTeamCount === 1 ? 'person' : 'people'} below you in the organisation chart.
+              </p>
+              <Button variant="outline" size="sm" onClick={() => navigate(`/attendance/${employeeId}`)}>
+                <Users className="size-4" />
+                My team's attendance
+              </Button>
+            </div>
+          )}
           <AttendancePair employeeId={employeeId} side />
           {canSeeWarnings && <NotInformedWarningsCard employeeId={employeeId} />}
         </div>

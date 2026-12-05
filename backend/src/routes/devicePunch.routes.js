@@ -1,13 +1,14 @@
 const { Router } = require('express');
 const devicePunchController = require('../controllers/devicePunch.controller');
-const { requireSelfOrPermission } = require('../middlewares/auth.middleware');
-const { PERMISSIONS } = require('../config/constants');
+const { requireAttendanceViewAccess } = require('../middlewares/auth.middleware');
 
 const router = Router();
 
+// One person's scans (the calendar's day view): themself, mark_attendance,
+// or their Team Leader / Content Manager. All scans: mark_attendance.
 router.get(
   '/',
-  requireSelfOrPermission(PERMISSIONS.MARK_ATTENDANCE, 'employeeId', 'query'),
+  requireAttendanceViewAccess('employeeId', 'query'),
   devicePunchController.list
 );
 

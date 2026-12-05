@@ -89,6 +89,8 @@ router.use('/notifications', notificationRoutes);
 // Event Management — admin, CEO and HR.
 router.use('/events', requireAccess(ACCESS.EVENTS), eventRoutes);
 router.use('/device-punches', devicePunchRoutes);
+// A Team Leader's or Content Manager's "My team" list for attendance.
+router.use('/team-attendance', require('./teamAttendance.routes'));
 // HR Work → Devices (company phones, laptops…); a holder's own devices under /devices/mine.
 router.use('/devices', deviceRoutes);
 // E-signing generated documents (the signing page itself is under /public).

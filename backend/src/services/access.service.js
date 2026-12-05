@@ -56,7 +56,37 @@ async function orgMap() {
     nodes.filter((n) => n.teamRole === TEAM_MEMBER_ROLE.CONTENT_MANAGER).flatMap((n) => (n.assignees || []).map(idOf))
   );
 
-  orgCache = { rolesByEmployee, above, contentManagers, expires: Date.now() + TTL_MS };
+  // Whose attendance each Team Leader and Content Manager may see: everyone
+  // in the boxes below their own (a Social Media Manager box gives nothing).
+  // See services/teamAttendance.service.js.
+  const children = new Map();
+  for (const node of nodes) {
+    const key = idOf(node.parent) || null;
+    children.set(key, [...(children.get(key) || []), node]);
+  }
+  const attendanceTeams = new Map();
+  const attendanceBoxes = new Map();
+  for (const node of nodes) {
+    const leads = node.grantsRole === USER_ROLES.TEAM_LEAD || node.teamRole === TEAM_MEMBER_ROLE.CONTENT_MANAGER;
+    if (!leads || !(node.assignees || []).length) continue;
+    const below = new Set();
+    const boxes = new Set();
+    const stack = [...(children.get(idOf(node._id)) || [])];
+    while (stack.length) {
+      const box = stack.pop();
+      boxes.add(idOf(box._id));
+      (box.assignees || []).forEach((a) => below.add(idOf(a)));
+      stack.push(...(children.get(idOf(box._id)) || []));
+    }
+    for (const viewer of node.assignees.map(idOf)) {
+      const team = attendanceTeams.get(viewer) || new Set();
+      below.forEach((id) => id !== viewer && team.add(id));
+      attendanceTeams.set(viewer, team);
+      attendanceBoxes.set(viewer, new Set([...(attendanceBoxes.get(viewer) || []), ...boxes]));
+    }
+  }
+
+  orgCache = { rolesByEmployee, above, contentManagers, attendanceTeams, attendanceBoxes, expires: Date.now() + TTL_MS };
   return orgCache;
 }
 
