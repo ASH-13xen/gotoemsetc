@@ -126,7 +126,7 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
         </p>
       )}
       {request.status === 'pending' && request.approvalStage === 'content_manager' && (
-        <p className="text-xs text-muted-foreground">Waiting for their content manager — it can be approved here once they pass it on.</p>
+        <p className="text-xs text-muted-foreground">Waiting for their content manager (or Team Leader) — it can be approved here once they pass it on.</p>
       )}
       {request.status === 'pending' && request.approvalStage === 'hr' && typed && (
         <div className="flex flex-wrap items-center gap-2">

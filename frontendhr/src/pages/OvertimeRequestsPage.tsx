@@ -22,10 +22,10 @@ import { scansText, type OvertimeRequestItem } from '@/api/overtimeRequests.api'
 type Tab = 'hr' | 'cm' | 'approved' | 'rejected'
 
 const TABS: { key: Tab; label: string; hint: string }[] = [
-  { key: 'hr', label: 'Waiting for HR', hint: 'Passed on by a content manager, or from someone with no content manager. Approving adds the minutes to attendance.' },
-  { key: 'cm', label: 'With content managers', hint: 'Not with HR yet — their content manager approves or rejects first. Shown here so nothing is out of sight.' },
+  { key: 'hr', label: 'Waiting for HR', hint: 'Passed on by a content manager or Team Leader, or from someone in no team. Approving adds the minutes to attendance.' },
+  { key: 'cm', label: 'With content managers', hint: 'Not with HR yet — their content manager (or Team Leader, for a team with none) approves or rejects first. Shown here so nothing is out of sight.' },
   { key: 'approved', label: 'Approved', hint: 'Approved overtime for the month — it is on attendance and the salary slip.' },
-  { key: 'rejected', label: 'Rejected', hint: 'Turned down by the content manager or HR, with the reason the employee was given.' },
+  { key: 'rejected', label: 'Rejected', hint: 'Turned down at the first step or by HR, with the reason the employee was given.' },
 ]
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -61,7 +61,7 @@ export default function OvertimeRequestsPage() {
       <PageHeader
         eyebrow="HRMS"
         title="Overtime requests"
-        description="Overtime from the scans or applied for — content manager first, then HR. Only HR's approval counts it."
+        description="Overtime from the scans or applied for — content manager (or Team Leader) first, then HR. Only HR's approval counts it."
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -265,7 +265,7 @@ function OvertimeCard({ request, actionable }: { request: OvertimeRequestItem; a
         </p>
       )}
       {request.status === 'pending' && request.stage === 'content_manager' && (
-        <p className="text-[11px] text-muted-foreground">Waiting for their content manager — HR can act once it's passed on.</p>
+        <p className="text-[11px] text-muted-foreground">Waiting for their content manager (or Team Leader) — HR can act once it's passed on.</p>
       )}
 
       {actionable &&

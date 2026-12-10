@@ -14,8 +14,9 @@ const router = Router();
 
 // The existing HR/admin/ceo/mark_attendance tier is always allowed, same as
 // requireAttendanceApprovalAccess — but a request still sitting at the
-// Content Manager stage additionally lets that specific stage's eligible
-// Content Manager(s) through, for cm-approve and reject only (never
+// Content Manager stage additionally lets that person's content manager, or
+// anyone above them in the Organisation chart, through, for cm-approve and
+// reject only (never
 // resolve/revoke, which stay HR-tier-only — a CM never touches
 // AttendanceRecord directly). Data-aware, so it's a local async middleware
 // rather than a flat role check — same shape as
@@ -36,10 +37,7 @@ function requireCmOrHrApprovalAccess() {
       ) {
         return next(ApiError.forbidden());
       }
-      const eligible = await attendanceRequestService.isEligibleContentManagerFor(
-        request.employee,
-        req.user.employeeLink
-      );
+      const eligible = await attendanceRequestService.canReviewFirstStep(request.employee, req.user);
       return eligible ? next() : next(ApiError.forbidden());
     } catch (err) {
       next(err);

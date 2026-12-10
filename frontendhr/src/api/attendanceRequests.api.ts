@@ -149,6 +149,13 @@ export async function resolveAttendanceRequest(
   return data
 }
 
+// Taking the content manager's step for them — admin and the CEO are above
+// everyone in the Organisation chart. It then comes to HR as usual.
+export async function cmApproveAttendanceRequest(id: string): Promise<{ request: AttendanceModificationRequest }> {
+  const { data } = await apiClient.post(`/attendance-requests/${id}/cm-approve`)
+  return data
+}
+
 export async function rejectAttendanceRequest(
   id: string,
   reason?: string

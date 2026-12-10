@@ -220,15 +220,15 @@ async function withMonthlyCounts(requests) {
 
 // Which tier reviews a request first — leave applications and free-text
 // modification requests alike. The teams are the Organisation chart's team
-// boxes (orgTeams.service.js). Content Manager review is skipped straight
-// to HR when: the employee holds no box in any team; the employee is
-// themself a Content Manager (self-review makes no sense); or none of their
-// teams has a Content Manager who can act (so a request is never stuck).
-// An employee on several teams can be approved by a Content Manager from
-// ANY of them. If the chart changes later, approvalRouting.service.js moves
-// the request to match.
+// boxes (orgTeams.service.js). The first step is the team's Content Manager
+// — or, for a team with none who can act, whoever leads the team (the Team
+// Leader). It is skipped straight to HR when the employee holds no box in any
+// team, is themself a Content Manager (self-review makes no sense), or nobody
+// above the team can act (so a request is never stuck). An employee on
+// several teams can be approved from ANY of them. If the chart changes later,
+// approvalRouting.service.js moves the request to match.
 async function resolveApprovalStage(employeeId) {
-  const cmIds = await orgTeams.contentManagersFor(employeeId);
+  const cmIds = await orgTeams.firstStepReviewersFor(employeeId);
   if (cmIds.length === 0) return { stage: ATTENDANCE_REQUEST_APPROVAL_STAGE.HR, cmIds: [] };
 
   return { stage: ATTENDANCE_REQUEST_APPROVAL_STAGE.CONTENT_MANAGER, cmIds };
@@ -390,13 +390,16 @@ async function createRequest(
   const employeeName = `${employee.firstName} ${employee.lastName || ''}`.trim();
 
   if (stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.CONTENT_MANAGER) {
-    const cmUserIds = await notifyRecipients.resolveUserIdsForEmployees(cmIds);
+    const { employeeIds: reviewers, covering } = await orgTeams.firstStepRecipients(employeeId, cmIds);
+    const cmUserIds = await notifyRecipients.resolveUserIdsForEmployees(reviewers);
     await notificationService.createForUsers(cmUserIds, {
       type: NOTIFICATION_TYPES.LEAVE_APPLICATION_PENDING_CM_REVIEW,
       title: isLeaveApplication ? 'Leave application needs your review' : 'Modification request needs your review',
-      message: isLeaveApplication
-        ? `${employeeName} applied for leave starting ${date}: ${reason}`
-        : `${employeeName} asked to correct their attendance on ${date}: ${reason}`,
+      message:
+        (isLeaveApplication
+          ? `${employeeName} applied for leave starting ${date}: ${reason}`
+          : `${employeeName} asked to correct their attendance on ${date}: ${reason}`) +
+        (covering ? ` — ${covering.replace(/^Their/, 'their')} is on leave today, so you can approve it.` : ''),
       employee: employeeId,
     });
   } else {
@@ -631,12 +634,13 @@ async function resolveRequest(id, resolvedByUserId, attendanceUpdate, actor) {
   return resolved;
 }
 
-// Is `cmEmployeeId` an eligible Content Manager for `applicantEmployeeId`'s
-// leave application — i.e. in a Content Manager box of a team the applicant
-// is on in the Organisation chart? Backs the route-level access check on
-// cm-approve/reject.
-function isEligibleContentManagerFor(applicantEmployeeId, cmEmployeeId) {
-  return orgTeams.isContentManagerOf(applicantEmployeeId, cmEmployeeId);
+// May this person take the first step (the content manager's) of
+// `applicantEmployeeId`'s request — their content manager, or anyone above
+// them in the Organisation chart (orgTeams.service.js#canReviewFirstStep), so
+// a request never waits on a content manager who is away. Backs the
+// route-level access check on cm-approve/reject.
+function canReviewFirstStep(applicantEmployeeId, actor) {
+  return orgTeams.canReviewFirstStep(applicantEmployeeId, actor);
 }
 
 // Advances a request out of the Content Manager stage — the request stays
@@ -657,9 +661,10 @@ async function approveAtContentManagerStage(id, actingUserId, actor) {
   }
   const approvedClash = await overlappingRequest(request.employee, request.date, request.endDate || request.date, { excludeId: request._id, statuses: [ATTENDANCE_REQUEST_STATUS.RESOLVED] });
   if (approvedClash) throw ApiError.conflict(`Another request for ${dayText(approvedClash.date)} is already approved — this one can only be rejected`);
-  if (!actor || !(await isEligibleContentManagerFor(request.employee, actor.employeeLink))) {
-    throw ApiError.forbidden("Only the content manager of this person's team can approve this step");
+  if (!actor || !(await canReviewFirstStep(request.employee, actor))) {
+    throw ApiError.forbidden("Only this person's content manager, or someone above them in the organisation chart, can approve this step");
   }
+  const by = await orgTeams.firstStepActorLabel(request.employee, actor);
 
   const updated = await attendanceRequestRepository.advanceToHrStage(id, actingUserId);
 
@@ -671,33 +676,35 @@ async function approveAtContentManagerStage(id, actingUserId, actor) {
     {
       type: NOTIFICATION_TYPES.ATTENDANCE_MODIFICATION_REQUESTED,
       title: approvalRouting.isLeave(request) ? 'Leave application needs HR review' : 'Modification request needs HR review',
-      message: `${employeeName}'s ${kindOf(request)} for ${spanOf(request)} was approved by their content manager and now needs HR review.`,
+      message: `${employeeName}'s ${kindOf(request)} for ${spanOf(request)} was approved by ${by.their} and now needs HR review.`,
       employee: request.employee,
     }
   );
   await tellApplicant(
     request,
     NOTIFICATION_TYPES.ATTENDANCE_REQUEST_FORWARDED,
-    'Approved by your content manager',
-    `Your ${kindOf(request)} for ${spanOf(request)} was approved by your content manager and is now with HR.`
+    `Approved by ${by.your}`,
+    `Your ${kindOf(request)} for ${spanOf(request)} was approved by ${by.your} and is now with HR.`
   );
 
   return updated;
 }
 
-// Every request currently sitting at the Content Manager stage for any
-// employee on a team this person is Content Manager of in the Organisation
-// chart — the CM's dashboard "pending my review" queue. Returns [] for
-// anyone holding no Content Manager box, rather than erroring.
-async function listPendingForContentManager(cmEmployeeId) {
+// Every request at the first step that this person may take — their teams'
+// as a content manager, and everyone's below them in the Organisation chart
+// (all of them for admin and the CEO). The dashboard's "pending my review"
+// queue. [] for anyone with nobody below them, rather than an error.
+async function listPendingForContentManager(actor) {
   await keepRouted();
-  const { employeeIds } = await orgTeams.reviewedBy(cmEmployeeId);
-  if (employeeIds.length === 0) return [];
-  const requests = await attendanceRequestRepository.list({
-    status: ATTENDANCE_REQUEST_STATUS.PENDING,
-    approvalStage: ATTENDANCE_REQUEST_APPROVAL_STAGE.CONTENT_MANAGER,
-    employeeIds,
-  });
+  const { all, employeeIds } = await orgTeams.firstStepReviewees(actor);
+  if (!all && employeeIds.length === 0) return [];
+  const requests = (
+    await attendanceRequestRepository.list({
+      status: ATTENDANCE_REQUEST_STATUS.PENDING,
+      approvalStage: ATTENDANCE_REQUEST_APPROVAL_STAGE.CONTENT_MANAGER,
+      ...(all ? {} : { employeeIds }),
+    })
+  ).filter((r) => !isSelf(actor, r.employee?._id || r.employee));
   return sameDay.withOvertime(await withMonthlyCounts(requests));
 }
 
@@ -715,10 +722,12 @@ async function rejectRequest(id, resolvedByUserId, reason, actor) {
   const stage = request.approvalStage;
   // Each step is decided by whoever it is with: the content manager first —
   // HR can't turn a request down before the content manager has seen it.
+  let firstStepBy = null;
   if (stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.CONTENT_MANAGER) {
-    if (!(await isEligibleContentManagerFor(request.employee, actor.employeeLink))) {
+    if (!(await canReviewFirstStep(request.employee, actor))) {
       throw ApiError.forbidden("This is still with the employee's content manager");
     }
+    firstStepBy = await orgTeams.firstStepActorLabel(request.employee, actor);
   } else if (stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.CEO) {
     if (!isFinal) throw ApiError.forbidden('This request is awaiting the CEO');
   } else {
@@ -727,7 +736,7 @@ async function rejectRequest(id, resolvedByUserId, reason, actor) {
   const rejectedAs =
     stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.CEO ? asFinal(actor) : stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.HR ? asHr(actor) : null;
   const rejected = await attendanceRequestRepository.reject(id, resolvedByUserId, reason, rejectedAs);
-  const by = stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.CONTENT_MANAGER ? 'your content manager' : stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.CEO ? 'the CEO' : 'HR';
+  const by = firstStepBy ? firstStepBy.your : stage === ATTENDANCE_REQUEST_APPROVAL_STAGE.CEO ? 'the CEO' : 'HR';
   await tellApplicant(
     request,
     NOTIFICATION_TYPES.ATTENDANCE_REQUEST_DECIDED,
@@ -856,7 +865,7 @@ module.exports = {
   listUnseenForEmployee,
   checkPaidLeaveEligibility,
   getMonthlyCounts,
-  isEligibleContentManagerFor,
+  canReviewFirstStep,
   approveAtContentManagerStage,
   listPendingForContentManager,
   closeAsDuplicate,

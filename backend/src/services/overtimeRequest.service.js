@@ -61,16 +61,19 @@ const canDecideAsHr = (user) => can(user, ACCESS.HRMS) || (user.permissions || [
 // else what was applied for, else what the scans worked out.
 const suggestedMinutes = (request) => request.cmMinutes ?? request.appliedMinutes ?? request.biometricMinutes ?? 0;
 
-// Content manager first — unless the employee is on no team in the
-// Organisation chart, is a content manager themself, or none of their teams
-// has one (so nothing is ever unroutable). On several teams, a content
-// manager of any of them will do. See orgTeams.service.js.
+// Content manager first (or the Team Leader, for a team with no content
+// manager) — unless the employee is on no team in the Organisation chart, is a
+// content manager themself, or nobody above their team can act (so nothing is
+// ever unroutable). On several teams, any of them will do. See orgTeams.service.js.
 async function resolveStage(employeeId) {
-  const cmIds = await orgTeams.contentManagersFor(employeeId);
+  const cmIds = await orgTeams.firstStepReviewersFor(employeeId);
   return cmIds.length ? { stage: CONTENT_MANAGER, cmIds } : { stage: HR, cmIds: [] };
 }
 
-const isContentManagerOf = (applicantEmployeeId, cmEmployeeId) => orgTeams.isContentManagerOf(applicantEmployeeId, cmEmployeeId);
+// The first step: their content manager, or anyone above them in the
+// Organisation chart (orgTeams.service.js#canReviewFirstStep).
+const canReviewFirstStep = (applicantEmployeeId, user) => orgTeams.canReviewFirstStep(applicantEmployeeId, user);
+const FIRST_STEP_FORBIDDEN = "Only this person's content manager, or someone above them in the organisation chart, can review this";
 
 function describe(request) {
   const parts = [];
@@ -79,14 +82,16 @@ function describe(request) {
   return parts.join(', ') || 'overtime';
 }
 
-async function notifyReviewers(request, employee, cmIds) {
+async function notifyReviewers(request, employee, cmIds, passedOnBy = 'their content manager') {
   const name = nameOf(employee);
   if (request.stage === CONTENT_MANAGER) {
     const ids = cmIds || (await resolveStage(employee._id)).cmIds;
-    await notificationService.createForUsers(await notifyRecipients.resolveUserIdsForEmployees(ids), {
+    // The content managers — and, when they are all on leave today, the nearest people above who are in.
+    const { employeeIds, covering } = await orgTeams.firstStepRecipients(employee._id, ids);
+    await notificationService.createForUsers(await notifyRecipients.resolveUserIdsForEmployees(employeeIds), {
       type: NOTIFICATION_TYPES.OVERTIME_PENDING_CM_REVIEW,
       title: 'Overtime needs your review',
-      message: `${name} — ${prettyDay(request.date)}: ${describe(request)}.${request.employeeReason ? ` Reason: ${request.employeeReason}` : ''}`,
+      message: `${name} — ${prettyDay(request.date)}: ${describe(request)}.${request.employeeReason ? ` Reason: ${request.employeeReason}` : ''}${covering ? ` ${covering} is on leave today, so you can approve it.` : ''}`,
       employee: employee._id,
     });
     return;
@@ -98,7 +103,7 @@ async function notifyReviewers(request, employee, cmIds) {
       type: NOTIFICATION_TYPES.OVERTIME_PENDING_HR_REVIEW,
       title: 'Overtime needs HR approval',
       message: request.cmReason
-        ? `${name} — ${prettyDay(request.date)}: ${request.cmMinutes} min, passed on by their content manager. Reason: ${request.cmReason}`
+        ? `${name} — ${prettyDay(request.date)}: ${request.cmMinutes} min, passed on by ${passedOnBy}. Reason: ${request.cmReason}`
         : `${name} — ${prettyDay(request.date)}: ${describe(request)}.${request.employeeReason ? ` Reason: ${request.employeeReason}` : ''}`,
       employee: employee._id,
     }
@@ -245,9 +250,7 @@ async function approveAsContentManager(user, id, { minutes, reason }) {
   const request = await loadPending(id);
   if (request.stage !== CONTENT_MANAGER) throw ApiError.conflict('This overtime is not waiting for a content manager');
   assertNotOwn(user, request);
-  if (!(await isContentManagerOf(request.employee._id, user.employeeLink))) {
-    throw ApiError.forbidden("Only the content manager of this person's team can review this");
-  }
+  if (!(await canReviewFirstStep(request.employee._id, user))) throw ApiError.forbidden(FIRST_STEP_FORBIDDEN);
 
   request.cmMinutes = minutes;
   request.cmReason = reason;
@@ -255,7 +258,8 @@ async function approveAsContentManager(user, id, { minutes, reason }) {
   request.cmApprovedAt = new Date();
   request.stage = HR;
   await request.save();
-  await notifyReviewers(request, request.employee);
+  const by = await orgTeams.firstStepActorLabel(request.employee._id, user);
+  await notifyReviewers(request, request.employee, undefined, by.their);
   return request;
 }
 
@@ -311,10 +315,10 @@ async function approve(user, id, { minutes, note }) {
 async function reject(user, id, { reason }) {
   const request = await loadPending(id);
   assertNotOwn(user, request);
+  let firstStepBy = null;
   if (request.stage === CONTENT_MANAGER) {
-    if (!(await isContentManagerOf(request.employee._id, user.employeeLink))) {
-      throw ApiError.forbidden("Only the content manager of this person's team can review this");
-    }
+    if (!(await canReviewFirstStep(request.employee._id, user))) throw ApiError.forbidden(FIRST_STEP_FORBIDDEN);
+    firstStepBy = await orgTeams.firstStepActorLabel(request.employee._id, user);
   } else if (!canDecideAsHr(user)) {
     throw ApiError.forbidden('Only HR can decide this');
   } else {
@@ -333,7 +337,7 @@ async function reject(user, id, { reason }) {
     request,
     NOTIFICATION_TYPES.OVERTIME_REJECTED,
     'Overtime not approved',
-    `Your overtime on ${prettyDay(request.date)} was not approved by ${request.rejectedStage === HR ? 'HR' : 'your content manager'}: ${reason}`
+    `Your overtime on ${prettyDay(request.date)} was not approved by ${firstStepBy ? firstStepBy.your : 'HR'}: ${reason}`
   );
   return request;
 }
@@ -354,14 +358,15 @@ async function listForApprover(user) {
   const out = { contentManager: [], hr: [], withContentManager: [], isContentManager: false, isHr: canDecideAsHr(user) };
   const sort = { date: 1, createdAt: 1 };
 
-  if (user.employeeLink) {
-    const { isContentManager, employeeIds } = await orgTeams.reviewedBy(user.employeeLink);
-    if (isContentManager) {
-      out.isContentManager = true;
-      out.contentManager = await OvertimeRequest.find({ status: PENDING, stage: CONTENT_MANAGER, employee: { $in: employeeIds } })
+  // The first step: their content manager's, or anyone's above them (all of it for admin and the CEO).
+  const { all, employeeIds } = await orgTeams.firstStepReviewees(user);
+  if (all || employeeIds.length) {
+    out.isContentManager = true;
+    out.contentManager = (
+      await OvertimeRequest.find({ status: PENDING, stage: CONTENT_MANAGER, ...(all ? {} : { employee: { $in: employeeIds } }) })
         .sort(sort)
-        .populate(POPULATE_REVIEW);
-    }
+        .populate(POPULATE_REVIEW)
+    ).filter((r) => !isSelf(user, r.employee?._id));
   }
   if (out.isHr) {
     const [hr, withCm] = await Promise.all([
@@ -369,7 +374,9 @@ async function listForApprover(user) {
       OvertimeRequest.find({ status: PENDING, stage: CONTENT_MANAGER }).sort(sort).populate(POPULATE_REVIEW),
     ]);
     out.hr = hr;
-    out.withContentManager = withCm;
+    // Just for HR's information — leaving out what they can review themself above.
+    const mine = new Set(out.contentManager.map((r) => String(r._id)));
+    out.withContentManager = withCm.filter((r) => !mine.has(String(r._id)));
   }
 
   const own = (r) => isSelf(user, r.employee?._id);

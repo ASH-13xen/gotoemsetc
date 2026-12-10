@@ -113,8 +113,10 @@ function RequestCard({ request }: { request: AttendanceModificationRequest }) {
   )
 }
 
-// A content manager's review list — leave applications and modification
-// requests from their team in the Organisation chart, before they reach HR.
+// The first-step review list — leave applications and modification requests
+// from a content manager's team, or from anyone below this person in the
+// Organisation chart (so a Team Leader or the CEO can step in when the content
+// manager is away), before they reach HR.
 // In the Action centre, and in the pop-up when something new arrives; shows
 // nothing when there's nothing to review.
 export function CmLeaveReviews() {
@@ -132,6 +134,7 @@ export function CmLeaveReviews() {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-black text-foreground">Leave & modification requests from your team</p>
+          <p className="text-[11px] text-muted-foreground">From the people you're the content manager of, or who are below you in the organisation chart.</p>
           <p className="text-xs text-muted-foreground">Approve to pass it on to HR, or reject — a rejection ends it there.</p>
         </div>
         <span className="rounded-full bg-sky-500 px-2.5 py-0.5 text-xs font-black text-white">{requests.length}</span>

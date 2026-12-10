@@ -70,8 +70,7 @@ const cmApprove = asyncHandler(async (req, res) => {
 // Safe to call unconditionally: an account with no linked employee, or one
 // not tagged content_manager anywhere, simply gets an empty list.
 const pendingForContentManager = asyncHandler(async (req, res) => {
-  if (!req.user.employeeLink) return res.json({ requests: [] });
-  const requests = await attendanceRequestService.listPendingForContentManager(req.user.employeeLink);
+  const requests = await attendanceRequestService.listPendingForContentManager(req.user);
   res.json({ requests: await shape(req, requests) });
 });
 

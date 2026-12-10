@@ -250,7 +250,7 @@ export function ApplyLeaveDialog() {
           <DialogHeader>
             <DialogTitle>Apply for leave or overtime</DialogTitle>
             <DialogDescription>
-              Pick a type and date — your content manager reviews it first (if you have one), then HR. You'll see the outcome on your dashboard.
+              Pick a type and date — if you are in a team, your content manager (or your Team Leader, if the team has none) reviews it first, then HR. You'll see the outcome on your dashboard.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
@@ -283,7 +283,7 @@ export function ApplyLeaveDialog() {
 
             {isMultipleDays && (
               <p className="rounded-lg bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
-                For one or more days off without pay. Approved by your Content Manager (if you have one), then HR,
+                For one or more days off without pay. Approved by your Content Manager or Team Leader (if you are in a team), then HR,
                 then the CEO.
               </p>
             )}
@@ -291,8 +291,8 @@ export function ApplyLeaveDialog() {
             {isOvertime && (
               <>
                 <p className="rounded-lg bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
-                  For extra time you worked today or in the last 2 days. It goes to your Content Manager (if you have
-                  one), then HR — it is added to your overtime only once HR approves it.
+                  For extra time you worked today or in the last 2 days. It goes to your Content Manager or Team Leader (if you
+                  are in a team), then HR — it is added to your overtime only once HR approves it.
                 </p>
                 <div className="grid gap-1.5">
                   <Label htmlFor="overtimeMinutes">Overtime worked (minutes)</Label>
@@ -493,8 +493,8 @@ export function ApplyLeaveDialog() {
             <div className="grid gap-1">
               <p className="font-semibold text-foreground">{UNPAID_LEAVE_LABEL}</p>
               <p className="text-muted-foreground">
-                One or more days off without pay — pick a From and To date. Approved by your Content Manager (if
-                you have one), then HR, then the CEO. Once approved, those days show as Absent (Sundays and
+                One or more days off without pay — pick a From and To date. Approved by your Content Manager or Team
+                Leader (if you are in a team), then HR, then the CEO. Once approved, those days show as Absent (Sundays and
                 holidays stay as they are); if you come in on one after all, your scans count for that day.
               </p>
             </div>
@@ -508,7 +508,7 @@ export function ApplyLeaveDialog() {
             <div className="grid gap-1">
               <p className="font-semibold text-foreground">Overtime</p>
               <p className="text-muted-foreground">
-                For extra time worked today or in the last 2 days. Reviewed by your Content Manager (if you have one),
+                For extra time worked today or in the last 2 days. Reviewed by your Content Manager or Team Leader (if you are in a team),
                 then HR — it counts only once HR approves it. Biometric overtime of more than 60 minutes in a day is
                 sent for the same approval automatically the next day; up to 60 minutes counts by itself. It can go
                 with a leave or a correction for the same day — choose both in one application.
@@ -517,7 +517,7 @@ export function ApplyLeaveDialog() {
             <div className="grid gap-1 border-t border-border pt-3">
               <p className="font-semibold text-foreground">What happens after you apply</p>
               <p className="text-muted-foreground">
-                If you're in a team in the Organisation chart that has a Content Manager, they review it first; otherwise (or once they
+                If you're in a team in the Organisation chart, its Content Manager reviews it first — or the Team Leader, for a team with none; otherwise (or once they
                 approve) it goes to HR for the final decision. Unpaid Leave also needs the CEO's approval after HR. You can backdate up to 2 days, or apply for any
                 future date. You'll get a notification on your dashboard once it's approved, rejected, or later
                 revoked.

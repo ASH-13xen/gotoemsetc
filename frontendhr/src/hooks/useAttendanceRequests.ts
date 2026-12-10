@@ -32,6 +32,14 @@ export function useResolveAttendanceRequest() {
   })
 }
 
+export function useCmApproveAttendanceRequest() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => attendanceRequestsApi.cmApproveAttendanceRequest(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  })
+}
+
 export function useRejectAttendanceRequest() {
   const queryClient = useQueryClient()
   return useMutation({

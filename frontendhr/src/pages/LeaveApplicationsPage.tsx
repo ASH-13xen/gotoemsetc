@@ -22,6 +22,7 @@ import {
   useAttendanceRequests,
   useResolveAttendanceRequest,
   useRejectAttendanceRequest,
+  useCmApproveAttendanceRequest,
   useRevokeAttendanceRequest,
 } from '@/hooks/useAttendanceRequests'
 import { STATUS_CONFIG } from '@/components/attendance/statusConfig'
@@ -87,6 +88,7 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
   const [rejectReason, setRejectReason] = useState('')
   const resolve = useResolveAttendanceRequest()
   const reject = useRejectAttendanceRequest()
+  const cmApprove = useCmApproveAttendanceRequest()
   const revoke = useRevokeAttendanceRequest()
 
   const employeeName =
@@ -101,6 +103,16 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
   // attendanceRequest.service.js#resolveRequest.
   const { user } = useAuth()
   const isFinalApprover = can(user, 'attendance_final_approval')
+  // Admin and the CEO are above everyone in the Organisation chart, so they
+  // can take the content manager's step themselves (when the content manager
+  // is away, say) — see orgTeams.service.js#canReviewFirstStep.
+  const coversCm = awaitingContentManager && isFinalApprover
+  const onCmApprove = () =>
+    cmApprove.mutate(request._id, {
+      onSuccess: () => toast.success('Approved — now with HR'),
+      onError: (err) =>
+        toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Could not approve it'),
+    })
   const forwardsToCeo = Boolean(request.requestedMultiDayLeave) && !isFinalApprover
   const appliedLabel = leaveApplicationLabel(request)
   const pendingUpdate = request.pendingAttendanceUpdate
@@ -176,9 +188,9 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
           {request.requestedHalfDayPeriod && (
             <Badge variant="outline">{HALF_DAY_PERIOD_LABEL[request.requestedHalfDayPeriod]}</Badge>
           )}
-          {awaitingContentManager && <Badge variant="warning">With content manager</Badge>}
-          {request.status === 'rejected' && request.approvalStage === 'content_manager' && <Badge variant="destructive">Rejected by content manager</Badge>}
-          {request.status === 'pending' && request.approvalStage === 'hr' && request.cmApprovedAt && <Badge variant="success">Content manager approved</Badge>}
+          {awaitingContentManager && <Badge variant="warning">With content manager / Team Leader</Badge>}
+          {request.status === 'rejected' && request.approvalStage === 'content_manager' && <Badge variant="destructive">Rejected at the first step</Badge>}
+          {request.status === 'pending' && request.approvalStage === 'hr' && request.cmApprovedAt && <Badge variant="success">First step approved</Badge>}
           {awaitingCeo && <Badge variant="warning">Awaiting CEO</Badge>}
           <Badge variant={REQUEST_STATUS_BADGE_VARIANT[request.status]}>{request.status}</Badge>
         </div>
@@ -201,10 +213,28 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
       {/* Still with the content manager — read-only here. HR acts only once
           they approve it; if they reject it, it ends there and never reaches
           HR (attendanceRequest.service.js). */}
-      {awaitingContentManager && (
+      {awaitingContentManager && !coversCm && (
         <p className="rounded-lg bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
-          Waiting for their content manager. HR can approve or reject once it's passed on.
+          Waiting for their content manager (or Team Leader, for a team with none), or anyone above them in the organisation chart. HR can approve or reject once it's passed on.
         </p>
+      )}
+      {coversCm && !rejecting && (
+        <div className="grid gap-2 rounded-lg bg-secondary/50 px-3 py-2 text-xs">
+          <p className="text-muted-foreground">
+            Waiting for their content manager (or Team Leader). You're above them in the organisation chart, so you can take this step for them — it then
+            comes to HR.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={onCmApprove} disabled={cmApprove.isPending}>
+              <CheckCircle2 className="size-4" />
+              Approve this step
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
+              <XCircle className="size-4" />
+              Reject
+            </Button>
+          </div>
+        </div>
       )}
 
       {/* Unpaid Leave HR has already approved — HR's choice is shown, and
@@ -368,7 +398,7 @@ function RequestRow({ request }: { request: AttendanceModificationRequest }) {
         </div>
       )}
 
-      {request.status === 'pending' && !awaitingContentManager && rejecting && (
+      {request.status === 'pending' && (!awaitingContentManager || coversCm) && rejecting && (
         <div className="grid gap-2">
           <Textarea
             placeholder="Reason for rejecting (optional)"
@@ -446,7 +476,7 @@ function RequestColumn({
             ))}
             {withCm.length > 0 && (
               <p className="mt-2 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                With content managers · {withCm.length}
+                With content managers / Team Leaders · {withCm.length}
               </p>
             )}
             {withCm.map((request) => (

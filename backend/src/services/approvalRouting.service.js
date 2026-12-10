@@ -38,9 +38,13 @@ const dayOf = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', m
 const isLeave = (r) => Boolean((r.requestedStatus && r.requestedStatus !== 'P') || r.requestedEarlyDeparture || r.requestedMultiDayLeave);
 const kindOf = (r) => (isLeave(r) ? 'leave application' : 'attendance modification request');
 
+// The content managers — and, when they are all on leave today, the nearest
+// people above who are in (orgTeams.service.js#firstStepRecipients).
 async function tellContentManagers(cmIds, { type, title, message, employee }) {
-  const users = await notifyRecipients.resolveUserIdsForEmployees(cmIds);
-  if (users.length) await notificationService.createForUsers(users, { type, title, message, employee });
+  const { employeeIds, covering } = await orgTeams.firstStepRecipients(employee, cmIds);
+  const users = await notifyRecipients.resolveUserIdsForEmployees(employeeIds);
+  const note = covering ? ` ${covering} is on leave today, so you can approve it.` : '';
+  if (users.length) await notificationService.createForUsers(users, { type, title, message: message + note, employee });
 }
 
 async function tellHr({ type, title, message, employee }) {
@@ -51,7 +55,7 @@ async function tellHr({ type, title, message, employee }) {
 // Where one pending leave/modification request belongs right now: the stage
 // it should be at and, for the content manager step, who.
 async function routeFor(request) {
-  const cmIds = await orgTeams.contentManagersFor(request.employee);
+  const cmIds = await orgTeams.firstStepReviewersFor(request.employee);
   if (request.approvalStage === AR.CONTENT_MANAGER) return cmIds.length ? null : { stage: AR.HR, cmIds };
   if (request.approvalStage === AR.HR && !request.cmApprovedBy && cmIds.length) return { stage: AR.CONTENT_MANAGER, cmIds };
   return null;
@@ -92,7 +96,7 @@ async function rerouteAttendanceRequest(request) {
 }
 
 async function routeForOvertime(request) {
-  const cmIds = await orgTeams.contentManagersFor(request.employee);
+  const cmIds = await orgTeams.firstStepReviewersFor(request.employee);
   if (request.stage === OT.CONTENT_MANAGER) return cmIds.length ? null : { stage: OT.HR, cmIds };
   if (request.stage === OT.HR && !request.cmApprovedBy && cmIds.length) return { stage: OT.CONTENT_MANAGER, cmIds };
   return null;
