@@ -1081,6 +1081,50 @@ async function actionItems() {
   };
 }
 
+// ---------------------------------------------------------------- temporary hardware consent form
+
+const KIND_LABEL = { phone: 'Phone', laptop: 'Laptop', tablet: 'Tablet', other: 'Other' };
+
+// Every device someone holds right now, one row each, for the Temporary
+// Hardware Consent Form (templates/html/temporary-hardware-consent-form.html,
+// made in Generate documents) — with who had it before them, since these are
+// often a leaver's devices passed on for the time being.
+async function heldDevicesForForm(employeeId) {
+  const held = await DeviceAssignment.find({ employee: employeeId, status: ASSIGNMENT_STATUS.ACTIVE })
+    .sort({ assignedAt: 1 })
+    .populate('device')
+    .populate('handoverCheck', 'grade')
+    .lean();
+  const rows = [];
+  for (const a of held.filter((x) => x.device)) {
+    const d = a.device;
+    // eslint-disable-next-line no-await-in-loop
+    const before = await DeviceAssignment.findOne({ device: d._id, _id: { $ne: a._id }, assignedAt: { $lte: a.assignedAt } })
+      .sort({ assignedAt: -1 })
+      .populate('employee', 'firstName lastName status')
+      .lean();
+    const value = d.recoveryValue ?? d.purchasePrice;
+    const accessories = (a.accessories || [])
+      .filter((x) => (x.qty ?? 1) > (x.returnedQty ?? 0))
+      .map((x) => `${x.label}${(x.qty ?? 1) > 1 ? ` × ${x.qty}` : ''}`);
+    rows.push({
+      number: String(rows.length + 1),
+      code: d.code,
+      kind: KIND_LABEL[d.kind] || d.kind,
+      name: deviceName(d),
+      imei: [d.imei1, d.imei2].filter(Boolean).join(' / ') || d.serialNumber || '—',
+      color: d.color || '—',
+      sim: [d.simProvider, d.simNumber].filter(Boolean).join(' · ') || '—',
+      accessories: accessories.join(', ') || 'None',
+      condition: a.handoverCheck?.grade ? `${a.handoverCheck.grade} — ${GRADE_LABEL[a.handoverCheck.grade]}` : 'Not checked yet',
+      previousUser: before?.employee ? `${nameOf(before.employee)}${before.employee.status === EMPLOYEE_STATUS.ACTIVE ? '' : ' (left)'}` : '—',
+      since: prettyDate(a.assignedAt),
+      value: value ? rupees(value) : '—',
+    });
+  }
+  return rows;
+}
+
 // ---------------------------------------------------------------- full & final
 
 // What a leaver still holds — their full & final waits for these.
@@ -1187,6 +1231,7 @@ module.exports = {
   accept,
   actionItems,
   heldBy,
+  heldDevicesForForm,
   recoveryFor,
   markRecoverySettled,
   sendMonthlyReminders,

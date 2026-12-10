@@ -94,6 +94,9 @@ function resolveComputedField(key, employee) {
       return formatCurrencyInWords(computeSalaryTotals(employee).annualCTC);
     case 'monthlyGross':
       return formatCurrency(computeSalaryTotals(employee).monthlyGross);
+    // How many devices they hold (docGeneration.service.js#subjectFor fills heldDevices).
+    case 'heldDeviceCount':
+      return String((employee.heldDevices || []).length);
     default:
       return undefined;
   }
@@ -119,6 +122,10 @@ function buildLoopData(loops, employee, overrides) {
       data.responsibilities = items
         .filter((r) => r != null && String(r).trim())
         .map((r) => ({ text: String(r).trim() }));
+    }
+    // Every device they hold, one row each (device.service.js#heldDevicesForForm).
+    if (loop.key === 'heldDevices') {
+      data.heldDevices = Array.isArray(employee.heldDevices) ? employee.heldDevices : [];
     }
   }
   return data;

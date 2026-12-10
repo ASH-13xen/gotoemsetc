@@ -139,13 +139,24 @@ async function reportingManagerFromChart(employee) {
 async function subjectFor(employee, template) {
   const needsDevice = fromRecord(template, (p) => p.startsWith('inventory.'));
   const needsManager = fromRecord(template, (p) => p === 'reportingManager');
-  if (!needsDevice && !needsManager) return employee;
+  const needsAllDevices = (template.loops || []).some((l) => l.key === 'heldDevices');
+  if (!needsDevice && !needsManager && !needsAllDevices) return employee;
   const subject = typeof employee.toObject === 'function' ? employee.toObject() : { ...employee };
   if (needsDevice) {
     const inventory = await heldDeviceInventory(subject._id);
     if (inventory) subject.inventory = inventory;
   }
   if (needsManager) subject.reportingManager = await reportingManagerFromChart(subject);
+  // Every device they hold now (the Temporary Hardware Consent Form) — from HR Work → Devices.
+  if (needsAllDevices) {
+    // eslint-disable-next-line global-require
+    subject.heldDevices = await require('./device.service').heldDevicesForForm(subject._id);
+    if (!subject.heldDevices.length) {
+      throw ApiError.badRequest(
+        `${`${subject.firstName} ${subject.lastName || ''}`.trim()} holds no devices in HR Work → Devices. Hand the devices over to them there first, then make this form.`
+      );
+    }
+  }
   return subject;
 }
 

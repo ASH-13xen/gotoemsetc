@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Temporary Hardware Consent Form</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: Calibri, Arial, sans-serif;
+    color: #1a1a1a;
+    font-size: 11pt;
+    line-height: 1.38;
+    margin: 0;
+    padding: 0;
+  }
+  .header { display: flex; justify-content: flex-end; margin-bottom: 2pt; }
+  .logo-header { height: 72pt; width: auto; }
+  h2 {
+    font-size: 16pt;
+    color: #4a86e8;
+    text-align: center;
+    margin: 0 0 4pt;
+    text-decoration: underline;
+  }
+  .subtitle { text-align: center; font-size: 10pt; color: #555; margin: 0 0 14pt; }
+  h3 { font-size: 12pt; margin: 11pt 0 5pt; page-break-after: avoid; }
+  p { margin: 0 0 7pt; }
+  strong { font-weight: 700; }
+  ul { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  table { width: 100%; border-collapse: collapse; }
+  .header-fields { margin: 0 0 10pt; }
+  .header-fields td { padding: 2pt 0; font-weight: 700; width: 50%; }
+  .count {
+    border: 1.5px solid #4a86e8;
+    border-radius: 4pt;
+    background: #eef3fd;
+    padding: 6pt 10pt;
+    margin: 6pt 0 4pt;
+    font-size: 12pt;
+  }
+  .device {
+    margin: 0 0 9pt;
+    font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+  .device th, .device td { border: 1px solid #333; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  .device th { background: #e8e8e8; font-size: 10.5pt; }
+  .device td.k { width: 19%; font-weight: 700; background: #f6f6f6; }
+  .device td.v { width: 31%; }
+  .acknowledgment { page-break-inside: avoid; }
+  .signatures { margin-top: 12pt; }
+  .signatures p { margin-bottom: 10pt; }
+</style>
+</head>
+<body>
+<div class="header"><img src="assets/logo.png" class="logo-header" alt="GO-TO Friend" /></div>
+<h2><strong>Temporary Hardware Consent Form</strong></h2>
+<p class="subtitle">Company devices given to an employee for the time being</p>
+<table class="header-fields">
+<tr><td>Employee Name: {employeeName}</td><td>Designation: {designation}</td></tr>
+<tr><td>Department: {department}</td><td>Date: {todayDate}</td></tr>
+</table>
+<p>GO-TO Friend Pvt. Ltd. (&ldquo;the Company&rdquo;) is giving the employee the company devices listed below <strong>for a limited time</strong>. Some of them may have been used before by a colleague who has left. All of them remain the property of the Company and are <strong>not a permanent allotment</strong>.</p>
+<div class="count">Number of devices with the employee: <strong>{heldDeviceCount}</strong></div>
+
+<h3>1. Devices Given</h3>
+{#heldDevices}<table class="device">
+<tr><th colspan="4">Device {number} &mdash; {code} &middot; {name} ({kind})</th></tr>
+<tr><td class="k">IMEI / Serial No.</td><td class="v">{imei}</td><td class="k">Colour</td><td class="v">{color}</td></tr>
+<tr><td class="k">SIM &amp; Number</td><td class="v">{sim}</td><td class="k">Given On</td><td class="v">{since}</td></tr>
+<tr><td class="k">Accessories</td><td class="v">{accessories}</td><td class="k">Condition When Given</td><td class="v">{condition}</td></tr>
+<tr><td class="k">Used Before By</td><td class="v">{previousUser}</td><td class="k">Value If Lost</td><td class="v">{value}</td></tr>
+</table>{/heldDevices}
+
+<h3>2. Temporary Use</h3>
+<ul>
+<li><strong>For the time being only:</strong> The devices are given until the Company gives them to someone else or asks for them back. This form does not make them the employee&rsquo;s own devices.</li>
+<li><strong>Return when asked:</strong> The employee will return any or all of the devices within <strong>24 hours</strong> of HR asking, and in any case on their last working day, in the same condition and with every accessory listed above.</li>
+<li><strong>Keeping the record right:</strong> The employee will tell HR the same day if they receive, hand over or swap any company device. A device must not be given to anyone else without HR&rsquo;s approval.</li>
+</ul>
+
+<h3>3. Accounts &amp; Data on the Devices</h3>
+<ul>
+<li>The devices may still hold company accounts and data &mdash; WhatsApp, Google and other logins, client chats, photos and videos. All of it belongs to the Company.</li>
+<li>The employee will <strong>not</strong> factory-reset a device, delete chats, photos or files, log out of company accounts, or change passwords, screen locks or recovery details without HR&rsquo;s written approval.</li>
+<li>Company accounts on the devices are used for company work only. Personal accounts, apps and data are not added to these devices.</li>
+<li>Any personal data of a previous user found on a device is not opened, copied or shared, and is reported to HR.</li>
+</ul>
+
+<h3>4. Use &amp; Care</h3>
+<ul>
+<li><strong>Company work only:</strong> The devices are used strictly for the Company&rsquo;s work.</li>
+<li><strong>Care:</strong> Keep each device in its cover and screen guard where provided, away from water and extreme heat. Theft protection and Find My Device stay switched on.</li>
+<li><strong>Loss or damage:</strong> Any loss, theft or damage is reported to HR within <strong>24 hours</strong>; a lost or stolen SIM within <strong>2 hours</strong>.</li>
+</ul>
+
+<h3>5. Liability</h3>
+<ul>
+<li><strong>Normal wear &amp; tear</strong> is not charged to the employee.</li>
+<li><strong>Negligence or misuse:</strong> Loss or damage caused by negligence or misuse &mdash; including leaving a device unattended or letting someone else use it &mdash; may be recovered from the employee, up to the &ldquo;Value If Lost&rdquo; shown for that device, including from the final settlement, subject to applicable law.</li>
+<li><strong>Not returned:</strong> A device not returned when HR asks for it, or by the last working day, is treated as lost.</li>
+</ul>
+
+<h3>6. SIM Cards</h3>
+<ul>
+<li>Every SIM and number remains the property of GO-TO Friend Pvt. Ltd. It must not be ported to a personal account or moved into a personal phone.</li>
+<li>It must not be used for spam, unsolicited commercial or nuisance calls, harassment, or any unlawful activity.</li>
+<li>The terms of the Company&rsquo;s <strong>Hardware Usage &amp; Consent Form</strong> apply to these devices and SIMs as well.</li>
+</ul>
+
+<div class="acknowledgment">
+<h3>7. Employee Acknowledgment</h3>
+<p>I confirm that I have received the <strong>{heldDeviceCount}</strong> device(s) listed above, in the condition stated, for temporary use. I have read and agree to the terms of this form and of the Company&rsquo;s Hardware Usage &amp; Consent Form, and I will return the devices when asked.</p>
+<div class="signatures">
+<p>Employee Signature: <span data-esign="employee">___________________________</span> Date: <span data-esign="employee-date">__________</span></p>
+<p>HR / Manager Signature: __________________________ Date: __________</p>
+</div>
+</div>
+</body>
+</html>

@@ -351,6 +351,30 @@ const templates = [
     loops: [],
   },
   {
+    // Every device the person holds now (HR Work → Devices), one block each —
+    // for devices passed on for the time being, e.g. a leaver's phone.
+    key: 'temporary-hardware-consent-form',
+    title: 'Temporary Hardware Consent Form',
+    description: 'Lists every company device the employee holds for now (from Devices), with temporary-use, data and return terms.',
+    category: 'compliance',
+    templateType: 'html',
+    htmlFilePath: 'temporary-hardware-consent-form.html',
+    fields: [
+      employeeName, designation, department, todayDate,
+      {
+        key: 'heldDeviceCount', label: 'Number of devices held', type: 'text', required: true,
+        source: 'computed', group: 'Meta', order: 98,
+      },
+    ],
+    loops: [
+      {
+        key: 'heldDevices',
+        label: 'Devices held',
+        itemFields: ['number', 'code', 'kind', 'name', 'imei', 'color', 'sim', 'accessories', 'condition', 'previousUser', 'since', 'value'].map((key) => ({ key, label: key, type: 'text' })),
+      },
+    ],
+  },
+  {
     key: 'work-for-hire',
     title: 'Work For Hire Agreement',
     description: 'Assigns ownership of creative work product (video/design/photo) to the company.',
