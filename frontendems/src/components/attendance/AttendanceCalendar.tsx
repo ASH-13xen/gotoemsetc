@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { CalendarOff, ChevronLeft, ChevronRight, Clock3, Hourglass, Sparkles } from 'lucide-react'
+import { CalendarOff, ChevronLeft, ChevronRight, Clock3, Hourglass, Loader2, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import {
   Select,
   SelectContent,
@@ -22,8 +22,8 @@ import { hasPermission } from '@/lib/permissions'
 import { can, hasRole } from '@/lib/access'
 import { useDevicePunches } from '@/hooks/useDevicePunches'
 import { STATUS_CONFIG } from './statusConfig'
-import type { AttendanceStatus } from '@/api/attendance.api'
-import type { HolidayType } from '@/api/holidays.api'
+import type { AttendanceEditRequest, AttendanceRecord, AttendanceStatus, OvertimeDaySummary } from '@/api/attendance.api'
+import type { Holiday, HolidayType } from '@/api/holidays.api'
 
 // Weeks start on Monday.
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -119,26 +119,17 @@ export function AttendanceCalendar({
     if (onMonthChange) onMonthChange(value)
     else setOwnMonth(value)
   }
+  // The day open in the side panel (see DayPanel below).
   const [openDay, setOpenDay] = useState<string | null>(null)
-  const [pendingStatus, setPendingStatus] = useState<string>(NO_STATUS)
-  const [pendingOvertimeMinutes, setPendingOvertimeMinutes] = useState('')
-  const [pendingIsLate, setPendingIsLate] = useState(false)
-  const [pendingEarlyDeparture, setPendingEarlyDeparture] = useState(false)
-  const [pendingNotes, setPendingNotes] = useState('')
 
   const month = monthDate.getUTCMonth() + 1
   const year = monthDate.getUTCFullYear()
   const { data, isLoading } = useAttendance(employeeId, month, year)
   const { data: holidaysData } = useHolidays(month, year)
-  const markAttendance = useMarkAttendance(employeeId)
-  const createEditRequest = useCreateAttendanceEditRequest()
   const { data: editRequestsData } = useAttendanceEditRequests(employeeId, isHr && canMark)
   const pendingRequestByDate = new Map(
     (editRequestsData?.requests ?? []).filter((r) => r.status === 'pending').map((r) => [r.date.slice(0, 10), r])
   )
-  const createHoliday = useCreateHoliday()
-  const deleteHoliday = useDeleteHoliday()
-
   const recordByDate = new Map((data?.records ?? []).map((r) => [r.date.slice(0, 10), r]))
   // Overtime being decided (or turned down) — not on the records until HR approves.
   const overtimeByDate = new Map((data?.overtimeRequests ?? []).map((r) => [r.date.slice(0, 10), r]))
@@ -153,75 +144,16 @@ export function AttendanceCalendar({
     ...Array.from({ length: daysInMonth }, (_, i) => `${year}-${pad(month)}-${pad(i + 1)}`),
   ]
 
-  const onSave = (dateKey: string) => {
-    const overtimeMinutes = pendingOvertimeMinutes.trim() ? Number(pendingOvertimeMinutes) : undefined
-    const status = pendingStatus === NO_STATUS ? undefined : (pendingStatus as AttendanceStatus)
-    if (status === undefined && overtimeMinutes === undefined && !pendingIsLate && !pendingEarlyDeparture) {
-      toast.error('Set a status, overtime minutes, late flag, or early-departure flag (or a combination)')
-      return
-    }
-    if (reasonRequired && !pendingNotes.trim()) {
-      toast.error('Reason is required when HR marks or changes attendance')
-      return
-    }
-    const change = {
-      status,
-      overtimeMinutes,
-      isLate: pendingIsLate,
-      earlyDeparture: pendingEarlyDeparture,
-    }
-    // Older than 2 days: HR can't change it directly — it goes to the CEO
-    // or admin for approval instead.
-    if (isHr && daysAgo(dateKey) > HR_EDIT_CUTOFF_DAYS) {
-      createEditRequest.mutate(
-        { employeeId, date: dateKey, reason: pendingNotes.trim(), ...change },
-        {
-          onSuccess: () => {
-            toast.success('Change request sent — the CEO or admin will approve it')
-            setOpenDay(null)
-          },
-          onError: (err) => toast.error(apiMessage(err, 'Could not send the change request')),
-        }
-      )
-      return
-    }
-    markAttendance.mutate(
-      { date: dateKey, ...change, notes: pendingNotes.trim() || undefined },
-      {
-        onSuccess: () => {
-          toast.success('Attendance saved')
-          setOpenDay(null)
-        },
-        onError: (err) => toast.error(apiMessage(err, 'Could not save attendance')),
-      }
-    )
+  // Future days open only for someone who can mark — to give paid leave
+  // ahead of time; nothing else is markable there.
+  const opens = (dateKey: string) => !(dateKey > today && !canMark)
+  const openable = cells.filter((d): d is string => Boolean(d && opens(d)))
+  const step = (dir: -1 | 1) => {
+    const i = openDay ? openable.indexOf(openDay) : -1
+    const next = openable[i + dir]
+    if (next) setOpenDay(next)
   }
-
-  const onMarkOffDay = (dateKey: string, type: HolidayType) => {
-    const typeLabel = offDayTypeLabel(type)
-    const label = window.prompt(`Label for this ${typeLabel.toLowerCase()}?`, typeLabel)
-    if (label === null) return
-    createHoliday.mutate(
-      { date: dateKey, label: label || typeLabel, type },
-      {
-        onSuccess: () => {
-          if (type === 'half_day') toast.success('Half day marked — arriving within grace still gets full-day credit')
-          else if (type === 'sl_day') toast.success('SL day marked — minor lateness gets forgiven up to Short Leave')
-          else toast.success('Holiday marked')
-        },
-        onError: () => toast.error(`Could not mark ${typeLabel.toLowerCase()}`),
-      }
-    )
-  }
-
-  const onRemoveOffDay = (dateKey: string) => {
-    const existing = holidayByDate.get(dateKey)
-    if (!existing) return
-    deleteHoliday.mutate(existing._id, {
-      onSuccess: () => toast.success(`${offDayTypeLabel(existing.type)} removed`),
-      onError: () => toast.error('Could not remove'),
-    })
-  }
+  const openAt = openDay ? openable.indexOf(openDay) : -1
 
   return (
     <div className="h-full overflow-hidden rounded-xl border border-border bg-card">
@@ -298,344 +230,125 @@ export function AttendanceCalendar({
                 const overtimeAsked = overtime ? (overtime.cmMinutes ?? overtime.appliedMinutes ?? overtime.biometricMinutes) : 0
                 // Scanned, above the 60-minute limit, and not yet sent for approval (that happens once the day is closed).
                 const overtimeHeld = !overtime && !record?.overtimeMinutes && (record?.biometricOvertimeMinutes ?? 0) > 60
-                const asRequest = isHr && daysAgo(dateKey) > HR_EDIT_CUTOFF_DAYS
                 const dayNum = Number(dateKey.slice(8, 10))
                 const isSunday = new Date(dateKey).getUTCDay() === 0
                 const isOffDay = isSunday || Boolean(holiday)
                 const config = record?.status ? STATUS_CONFIG[record.status] : null
 
                 return (
-                  <Popover
+                  <button
                     key={dateKey}
-                    open={openDay === dateKey}
-                    onOpenChange={(open) => {
-                      if (futureLocked) return
-                      setOpenDay(open ? dateKey : null)
-                      setPendingStatus(isFuture && record?.status !== 'O' ? 'O' : (record?.status ?? NO_STATUS))
-                      setPendingOvertimeMinutes(record?.overtimeMinutes ? String(record.overtimeMinutes) : '')
-                      setPendingIsLate(record?.isLate ?? false)
-                      setPendingEarlyDeparture(record?.earlyDeparture ?? false)
-                      setPendingNotes(record?.notes ?? '')
-                    }}
+                    type="button"
+                    disabled={futureLocked}
+                    onClick={() => setOpenDay(openDay === dateKey ? null : dateKey)}
+                    aria-pressed={openDay === dateKey}
+                    className={cn(
+                      'relative flex aspect-square flex-col items-center justify-center rounded-xl border font-semibold transition-colors duration-150',
+                      compact ? 'gap-0 text-[10px]' : 'gap-0.5 text-sm',
+                      futureLocked
+                        ? 'cursor-not-allowed border-border/40 bg-secondary/10 text-muted-foreground/40'
+                        : isFuture
+                          ? 'border-dashed border-border/60 bg-secondary/10 text-muted-foreground/60 hover:bg-secondary/40'
+                          : 'border-border bg-card text-foreground hover:bg-secondary/60',
+                      !config && isOffDay && 'border-border bg-secondary/30 text-muted-foreground/60',
+                      config && cn(config.box, 'hover:brightness-95'),
+                      dateKey === today && 'ring-2 ring-inset ring-primary',
+                      openDay === dateKey && 'ring-2 ring-foreground/70 ring-offset-1 ring-offset-card'
+                    )}
                   >
-                    <PopoverTrigger asChild>
-                      <button
-                        type="button"
-                        disabled={futureLocked}
+                    <span className={compact ? 'text-[11px]' : 'text-base'}>{dayNum}</span>
+                    {config && !compact && (
+                      <span className="text-[9px] font-bold tracking-wide uppercase opacity-80">
+                        {config.code}
+                        {record?.status === 'O' && record.autoPaidOffNote ? '*' : ''}
+                      </span>
+                    )}
+                    {record?.status === 'O' && record.autoPaidOffNote && (
+                      <Sparkles
+                        className={cn('absolute top-1 right-1 text-sky-600', compact ? 'size-2' : 'size-3')}
+                        aria-label="Absent converted to paid off automatically"
+                      />
+                    )}
+                    {pendingRequest && (
+                      <Hourglass
+                        className={cn('absolute bottom-1 left-1/2 -translate-x-1/2 text-amber-600', compact ? 'size-2' : 'size-3')}
+                        aria-label="Change request waiting for approval"
+                      />
+                    )}
+                    {record?.overtimeMinutes && !compact ? (
+                      <span className="text-[9px] font-medium opacity-70">+{record.overtimeMinutes}min</span>
+                    ) : null}
+                    {!compact && overtime?.status === 'pending' && (
+                      <span className="text-[9px] font-semibold text-amber-700">OT {overtimeAsked}m pending</span>
+                    )}
+                    {!compact && overtimeHeld && (
+                      <span className="text-[9px] font-semibold text-amber-700">OT {record?.biometricOvertimeMinutes}m held</span>
+                    )}
+                    {record?.isLate && (
+                      <span
                         className={cn(
-                          'relative flex aspect-square flex-col items-center justify-center rounded-xl border font-semibold transition-colors duration-150',
-                          compact ? 'gap-0 text-[10px]' : 'gap-0.5 text-sm',
-                          futureLocked
-                            ? 'cursor-not-allowed border-border/40 bg-secondary/10 text-muted-foreground/40'
-                            : isFuture
-                              ? 'border-dashed border-border/60 bg-secondary/10 text-muted-foreground/60 hover:bg-secondary/40'
-                              : 'border-border bg-card text-foreground hover:bg-secondary/60',
-                          !config && isOffDay && 'border-border bg-secondary/30 text-muted-foreground/60',
-                          config && cn(config.box, 'hover:brightness-95'),
-                          dateKey === today && 'ring-2 ring-inset ring-primary'
+                          'absolute bottom-1 right-1 flex items-center justify-center rounded-full bg-amber-500 font-bold text-white',
+                          compact ? 'size-2' : 'size-3.5 text-[8px]'
                         )}
                       >
-                        <span className={compact ? 'text-[11px]' : 'text-base'}>{dayNum}</span>
-                        {config && !compact && (
-                          <span className="text-[9px] font-bold tracking-wide uppercase opacity-80">
-                            {config.code}
-                            {record?.status === 'O' && record.autoPaidOffNote ? '*' : ''}
-                          </span>
+                        {!compact && 'L'}
+                      </span>
+                    )}
+                    {record?.earlyDeparture && (
+                      <span
+                        className={cn(
+                          'absolute bottom-1 left-1 flex items-center justify-center rounded-full bg-red-500 font-bold text-white',
+                          compact ? 'size-2' : 'size-3.5 text-[8px]'
                         )}
-                        {record?.status === 'O' && record.autoPaidOffNote && (
-                          <Sparkles
-                            className={cn('absolute top-1 right-1 text-sky-600', compact ? 'size-2' : 'size-3')}
-                            aria-label="Absent converted to paid off automatically"
-                          />
-                        )}
-                        {pendingRequest && (
-                          <Hourglass
-                            className={cn('absolute bottom-1 left-1/2 -translate-x-1/2 text-amber-600', compact ? 'size-2' : 'size-3')}
-                            aria-label="Change request waiting for approval"
-                          />
-                        )}
-                        {record?.overtimeMinutes && !compact ? (
-                          <span className="text-[9px] font-medium opacity-70">+{record.overtimeMinutes}min</span>
-                        ) : null}
-                        {!compact && overtime?.status === 'pending' && (
-                          <span className="text-[9px] font-semibold text-amber-700">OT {overtimeAsked}m pending</span>
-                        )}
-                        {!compact && overtimeHeld && (
-                          <span className="text-[9px] font-semibold text-amber-700">OT {record?.biometricOvertimeMinutes}m held</span>
-                        )}
-                        {record?.isLate && (
-                          <span
-                            className={cn(
-                              'absolute bottom-1 right-1 flex items-center justify-center rounded-full bg-amber-500 font-bold text-white',
-                              compact ? 'size-2' : 'size-3.5 text-[8px]'
-                            )}
-                          >
-                            {!compact && 'L'}
-                          </span>
-                        )}
-                        {record?.earlyDeparture && (
-                          <span
-                            className={cn(
-                              'absolute bottom-1 left-1 flex items-center justify-center rounded-full bg-red-500 font-bold text-white',
-                              compact ? 'size-2' : 'size-3.5 text-[8px]'
-                            )}
-                          >
-                            {!compact && 'E'}
-                          </span>
-                        )}
-                        {record && !record.isSettled && (
-                          <span className="absolute top-1 left-1 size-1.5 rounded-full bg-yellow-500" title="Pending" />
-                        )}
-                        {record?.isBackdated && !compact && (
-                          <Clock3 className="absolute top-1 right-1 size-3 opacity-70" />
-                        )}
-                        {holiday && <CalendarOff className={cn('absolute top-1 left-1 opacity-70', compact ? 'size-2' : 'size-3')} />}
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-64 p-4">
-                      <div className="grid gap-3">
-                        <p className="text-sm font-semibold text-foreground">
-                          {new Date(dateKey).toLocaleDateString('en-US', {
-                            day: 'numeric',
-                            month: 'long',
-                            year: 'numeric',
-                            timeZone: 'UTC',
-                          })}
-                        </p>
-                        {isSunday && <p className="text-xs text-muted-foreground">Sunday — off</p>}
-                        {holiday && (
-                          <p className="text-xs text-muted-foreground">
-                            {offDayTypeLabel(holiday.type)}: {holiday.label}
-                          </p>
-                        )}
-                        <DayScans employeeId={employeeId} date={dateKey} />
-                        {record?.isAutoMarked && (
-                          <p className="text-xs text-primary">Auto-marked from biometric scans</p>
-                        )}
-                        {record?.modifiedByRequest && <p className="text-xs text-amber-600">Modified by HR</p>}
-                        {record?.status === 'O' && (
-                          <p className="rounded-lg bg-sky-500/10 p-2.5 text-xs font-medium text-sky-800 dark:text-sky-300">
-                            {record.autoPaidOffNote ?? "This month's paid off (one a month, after probation)."}
-                          </p>
-                        )}
-                        {pendingRequest && (
-                          <div className="grid gap-0.5 rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300">
-                            <p className="font-semibold">Change request waiting for the CEO/admin</p>
-                            <p>Asked: {pendingRequest.change.status ?? 'no status change'} — “{pendingRequest.reason}”</p>
-                          </div>
-                        )}
-                        {overtime?.status === 'pending' && (
-                          <div className="grid gap-0.5 rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300">
-                            <p className="font-semibold">
-                              Overtime waiting for {overtime.stage === 'hr' ? 'HR' : 'the content manager'} — {overtimeAsked} min
-                            </p>
-                            <p>
-                              {[
-                                overtime.biometricMinutes ? `Biometric ${overtime.biometricMinutes} min` : null,
-                                overtime.appliedMinutes !== null ? `applied for ${overtime.appliedMinutes} min` : null,
-                                overtime.cmMinutes !== null ? `content manager says ${overtime.cmMinutes} min` : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                              . Not counted until HR approves it.
-                            </p>
-                          </div>
-                        )}
-                        {overtime?.status === 'approved' && (
-                          <p className="text-xs font-medium text-emerald-700">Overtime approved by HR: {overtime.approvedMinutes} min</p>
-                        )}
-                        {overtime?.status === 'rejected' && (
-                          <p className="text-xs text-red-600">
-                            Overtime not approved by {overtime.rejectedStage === 'hr' ? 'HR' : 'the content manager'}
-                            {overtime.rejectionReason ? ` — ${overtime.rejectionReason}` : ''}
-                          </p>
-                        )}
-                        {overtimeHeld && (
-                          <p className="rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300">
-                            Biometric overtime of {record?.biometricOvertimeMinutes} min — above 60 minutes, so it is sent for approval once the
-                            day is closed and counts only after HR approves it.
-                          </p>
-                        )}
-                        {record && !record.isSettled && (
-                          <p className="text-xs text-yellow-600">Pending — may still change today</p>
-                        )}
-                        {!canMark && (
-                          <div className="grid gap-1 text-xs text-muted-foreground">
-                            <p>
-                              Status:{' '}
-                              {record?.status
-                                ? `${STATUS_CONFIG[record.status].code} — ${STATUS_CONFIG[record.status].label}`
-                                : '— none —'}
-                            </p>
-                            {record?.isLate && <p className="text-amber-600">Late arrival</p>}
-                            {record?.earlyDeparture && <p className="text-red-600">Left early</p>}
-                            {record?.overtimeMinutes ? <p>Overtime: {record.overtimeMinutes}min</p> : null}
-                          </div>
-                        )}
-                        {canMark && record?.notes && (
-                          <div className="grid gap-1 rounded-lg bg-secondary/40 p-2.5">
-                            <p className="text-[10px] text-muted-foreground">Reason on file</p>
-                            <p className="text-xs font-medium text-foreground">{record.notes}</p>
-                          </div>
-                        )}
-                        {canMark && isFuture && (
-                          <p className="text-xs text-muted-foreground">Upcoming day — only a paid off can be given ahead of time.</p>
-                        )}
-                        {canMark && isSunday && (
-                          <p className="text-xs text-muted-foreground">Sundays don't take a status — record any time worked as overtime minutes.</p>
-                        )}
-                        {canMark && asRequest && !pendingRequest && (
-                          <p className="rounded-lg bg-secondary/60 p-2.5 text-xs text-muted-foreground">
-                            This day is more than {HR_EDIT_CUTOFF_DAYS} days old, so your change goes to the <b>CEO or admin</b> for approval.
-                          </p>
-                        )}
-                        {canMark && !(asRequest && pendingRequest) && (
-                          <>
-                            {!isSunday && (
-                            <Select
-                              value={pendingStatus}
-                              onValueChange={(value) => {
-                                setPendingStatus(value)
-                                // The L status already means "arrived late" —
-                                // leaving the checkbox on too would double-count
-                                // this one day in the Late→Short-Leave payroll
-                                // pool (see attendancePenalties.js).
-                                if (value === 'L') setPendingIsLate(false)
-                              }}
-                            >
-                              <SelectTrigger className="w-full">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {!isFuture && <SelectItem value={NO_STATUS}>— No status —</SelectItem>}
-                                {Object.entries(STATUS_CONFIG)
-                                  .filter(([key]) => !isFuture || key === 'O')
-                                  .map(([key, cfg]) => (
-                                  <SelectItem key={key} value={key}>
-                                    {cfg.code} — {cfg.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            )}
-                            {!isFuture && (
-                            <>
-                            <div className="grid gap-1.5">
-                              <Label htmlFor={`ot-${dateKey}`} className="text-xs text-muted-foreground">
-                                Overtime minutes
-                              </Label>
-                              <Input
-                                id={`ot-${dateKey}`}
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={pendingOvertimeMinutes}
-                                // Overtime and an early departure can share a day
-                                // — e.g. arriving well before shift start (morning
-                                // overtime) and still leaving early.
-                                onChange={(e) => setPendingOvertimeMinutes(e.target.value)}
-                              />
-                            </div>
-                            <label
-                              htmlFor={`late-${dateKey}`}
-                              className={cn(
-                                'flex select-none items-center gap-2 text-xs text-muted-foreground',
-                                pendingStatus === 'L' ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
-                              )}
-                            >
-                              <input
-                                id={`late-${dateKey}`}
-                                type="checkbox"
-                                checked={pendingIsLate}
-                                disabled={pendingStatus === 'L'}
-                                onChange={(e) => setPendingIsLate(e.target.checked)}
-                                className="size-4 cursor-pointer rounded border-border text-primary accent-primary focus:ring-primary disabled:cursor-not-allowed"
-                              />
-                              Late arrival
-                            </label>
-                            {pendingStatus === 'L' && (
-                              <p className="-mt-2 text-[10px] text-muted-foreground">Already covered by the L status</p>
-                            )}
-                            <label
-                              htmlFor={`early-${dateKey}`}
-                              className="flex cursor-pointer select-none items-center gap-2 text-xs text-muted-foreground"
-                            >
-                              <input
-                                id={`early-${dateKey}`}
-                                type="checkbox"
-                                checked={pendingEarlyDeparture}
-                                onChange={(e) => setPendingEarlyDeparture(e.target.checked)}
-                                className="size-4 cursor-pointer rounded border-border text-primary accent-primary focus:ring-primary"
-                              />
-                              Early departure
-                            </label>
-                            </>
-                            )}
-                            <div className="grid gap-1.5">
-                              <Label htmlFor={`notes-${dateKey}`} className="text-xs text-muted-foreground">
-                                Reason{reasonRequired ? ' (required)' : ' (optional)'}
-                              </Label>
-                              <Textarea
-                                id={`notes-${dateKey}`}
-                                value={pendingNotes}
-                                onChange={(e) => setPendingNotes(e.target.value)}
-                                placeholder={reasonRequired ? 'Why are you marking/changing this day?' : 'Optional note'}
-                                className="min-h-16"
-                              />
-                            </div>
-                            <Button size="sm" onClick={() => onSave(dateKey)} disabled={markAttendance.isPending || createEditRequest.isPending}>
-                              {asRequest ? 'Send for approval' : 'Save'}
-                            </Button>
-                          </>
-                        )}
-                        {isAdmin && holiday && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => onRemoveOffDay(dateKey)}
-                            disabled={deleteHoliday.isPending}
-                          >
-                            <CalendarOff className="size-4" />
-                            Remove {offDayTypeLabel(holiday.type).toLowerCase()}
-                          </Button>
-                        )}
-                        {isAdmin && !holiday && (
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => onMarkOffDay(dateKey, 'holiday')}
-                              disabled={createHoliday.isPending}
-                            >
-                              <CalendarOff className="size-4" />
-                              Mark as holiday
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => onMarkOffDay(dateKey, 'half_day')}
-                              disabled={createHoliday.isPending}
-                            >
-                              <CalendarOff className="size-4" />
-                              Mark as half day
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => onMarkOffDay(dateKey, 'sl_day')}
-                              disabled={createHoliday.isPending}
-                            >
-                              <CalendarOff className="size-4" />
-                              Mark as SL day
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
+                      >
+                        {!compact && 'E'}
+                      </span>
+                    )}
+                    {record && !record.isSettled && (
+                      <span className="absolute top-1 left-1 size-1.5 rounded-full bg-yellow-500" title="Pending" />
+                    )}
+                    {record?.isBackdated && !compact && (
+                      <Clock3 className="absolute top-1 right-1 size-3 opacity-70" />
+                    )}
+                    {holiday && <CalendarOff className={cn('absolute top-1 left-1 opacity-70', compact ? 'size-2' : 'size-3')} />}
+                  </button>
                 )
               })}
             </div>
+            {/* The chosen day, in a panel from the right: roomy, scrolls, the
+                Save button always in view, and ‹ › to step through the month.
+                Not modal — click another day on the calendar to switch. */}
+            <Sheet open={Boolean(openDay)} onOpenChange={(open) => !open && setOpenDay(null)} modal={false}>
+              <SheetContent
+                showCloseButton={false}
+                className="max-w-[440px] sm:w-[440px]"
+                onInteractOutside={(e) => e.preventDefault()}
+                onOpenAutoFocus={(e) => e.preventDefault()}
+              >
+                <SheetTitle className="sr-only">Attendance for the day</SheetTitle>
+                <SheetDescription className="sr-only">What happened on this day, and changing it.</SheetDescription>
+                {openDay && (
+                  <DayPanel
+                    key={openDay}
+                    employeeId={employeeId}
+                    dateKey={openDay}
+                    today={today}
+                    record={recordByDate.get(openDay)}
+                    holiday={holidayByDate.get(openDay)}
+                    overtime={overtimeByDate.get(openDay)}
+                    pendingRequest={pendingRequestByDate.get(openDay)}
+                    canMark={canMark}
+                    isAdmin={isAdmin}
+                    isHr={isHr}
+                    reasonRequired={reasonRequired}
+                    onClose={() => setOpenDay(null)}
+                    onStep={step}
+                    hasPrev={openAt > 0}
+                    hasNext={openAt >= 0 && openAt < openable.length - 1}
+                  />
+                )}
+              </SheetContent>
+            </Sheet>
             {compact ? (
               <div className="mt-3 flex flex-wrap gap-1 border-t border-border pt-3">
                 {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
@@ -666,6 +379,384 @@ export function AttendanceCalendar({
           </>
         )}
       </div>
+    </div>
+  )
+}
+
+function Block({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-2.5">
+      {title && <h4 className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">{title}</h4>}
+      {children}
+    </section>
+  )
+}
+
+function Note({ tone = 'muted', children }: { tone?: 'muted' | 'amber' | 'sky' | 'red' | 'emerald'; children: ReactNode }) {
+  const tones = {
+    muted: 'bg-secondary/50 text-muted-foreground',
+    amber: 'bg-amber-500/10 text-amber-800 dark:text-amber-300',
+    sky: 'bg-sky-500/10 text-sky-800 dark:text-sky-300',
+    red: 'bg-red-500/10 text-red-700',
+    emerald: 'bg-emerald-500/10 text-emerald-800',
+  }
+  return <div className={cn('rounded-lg px-3 py-2 text-xs', tones[tone])}>{children}</div>
+}
+
+// One day of the calendar, in the side panel: what happened (status, scans,
+// anything waiting), then — for whoever can mark attendance — changing it,
+// and for HR Work marking the day off for everyone. Opens fresh for each day
+// (keyed by date), so nothing typed carries over to the next one.
+function DayPanel({
+  employeeId,
+  dateKey,
+  today,
+  record,
+  holiday,
+  overtime,
+  pendingRequest,
+  canMark,
+  isAdmin,
+  isHr,
+  reasonRequired,
+  onClose,
+  onStep,
+  hasPrev,
+  hasNext,
+}: {
+  employeeId: string
+  dateKey: string
+  today: string
+  record: AttendanceRecord | undefined
+  holiday: Holiday | undefined
+  overtime: OvertimeDaySummary | undefined
+  pendingRequest: AttendanceEditRequest | undefined
+  canMark: boolean
+  isAdmin: boolean
+  isHr: boolean
+  reasonRequired: boolean
+  onClose: () => void
+  onStep: (dir: -1 | 1) => void
+  hasPrev: boolean
+  hasNext: boolean
+}) {
+  const isFuture = dateKey > today
+  const isSunday = new Date(dateKey).getUTCDay() === 0
+  const asRequest = isHr && daysAgo(dateKey) > HR_EDIT_CUTOFF_DAYS
+  const config = record?.status ? STATUS_CONFIG[record.status] : null
+  const overtimeAsked = overtime ? (overtime.cmMinutes ?? overtime.appliedMinutes ?? overtime.biometricMinutes) : 0
+  // Scanned, above the 60-minute limit, and not yet sent for approval (that happens once the day is closed).
+  const overtimeHeld = !overtime && !record?.overtimeMinutes && (record?.biometricOvertimeMinutes ?? 0) > 60
+  const editable = canMark && !(asRequest && pendingRequest)
+
+  const [status, setStatus] = useState<string>(isFuture && record?.status !== 'O' ? 'O' : (record?.status ?? NO_STATUS))
+  const [overtimeMinutes, setOvertimeMinutes] = useState(record?.overtimeMinutes ? String(record.overtimeMinutes) : '')
+  const [isLate, setIsLate] = useState(record?.isLate ?? false)
+  const [earlyDeparture, setEarlyDeparture] = useState(record?.earlyDeparture ?? false)
+  const [notes, setNotes] = useState(record?.notes ?? '')
+
+  const markAttendance = useMarkAttendance(employeeId)
+  const createEditRequest = useCreateAttendanceEditRequest()
+  const createHoliday = useCreateHoliday()
+  const deleteHoliday = useDeleteHoliday()
+  const saving = markAttendance.isPending || createEditRequest.isPending
+
+  const onSave = () => {
+    const minutes = overtimeMinutes.trim() ? Number(overtimeMinutes) : undefined
+    const chosen = status === NO_STATUS ? undefined : (status as AttendanceStatus)
+    if (chosen === undefined && minutes === undefined && !isLate && !earlyDeparture) {
+      toast.error('Set a status, overtime minutes, late flag, or early-departure flag (or a combination)')
+      return
+    }
+    if (reasonRequired && !notes.trim()) {
+      toast.error('Reason is required when HR marks or changes attendance')
+      return
+    }
+    const change = { status: chosen, overtimeMinutes: minutes, isLate, earlyDeparture }
+    // Older than 2 days: HR can't change it directly — it goes to the CEO
+    // or admin for approval instead.
+    if (asRequest) {
+      createEditRequest.mutate(
+        { employeeId, date: dateKey, reason: notes.trim(), ...change },
+        {
+          onSuccess: () => toast.success('Change request sent — the CEO or admin will approve it'),
+          onError: (err) => toast.error(apiMessage(err, 'Could not send the change request')),
+        }
+      )
+      return
+    }
+    markAttendance.mutate(
+      { date: dateKey, ...change, notes: notes.trim() || undefined },
+      {
+        onSuccess: () => toast.success('Attendance saved'),
+        onError: (err) => toast.error(apiMessage(err, 'Could not save attendance')),
+      }
+    )
+  }
+
+  const onMarkOffDay = (type: HolidayType) => {
+    const typeLabel = offDayTypeLabel(type)
+    const label = window.prompt(`Label for this ${typeLabel.toLowerCase()}?`, typeLabel)
+    if (label === null) return
+    createHoliday.mutate(
+      { date: dateKey, label: label || typeLabel, type },
+      {
+        onSuccess: () => {
+          if (type === 'half_day') toast.success('Half day marked — arriving within grace still gets full-day credit')
+          else if (type === 'sl_day') toast.success('SL day marked — minor lateness gets forgiven up to Short Leave')
+          else toast.success('Holiday marked')
+        },
+        onError: () => toast.error(`Could not mark ${typeLabel.toLowerCase()}`),
+      }
+    )
+  }
+
+  const onRemoveOffDay = () => {
+    if (!holiday) return
+    deleteHoliday.mutate(holiday._id, {
+      onSuccess: () => toast.success(`${offDayTypeLabel(holiday.type)} removed`),
+      onError: () => toast.error('Could not remove'),
+    })
+  }
+
+  const date = new Date(dateKey)
+  return (
+    <div className="flex min-h-full flex-col">
+      {/* Header: the day, its status, and stepping through the month. */}
+      <header className="sticky top-0 z-10 grid gap-3 border-b border-border bg-card px-5 pt-4 pb-3">
+        <div className="flex items-center gap-1.5">
+          <Button variant="outline" size="icon" className="size-8" onClick={() => onStep(-1)} disabled={!hasPrev} aria-label="Previous day">
+            <ChevronLeft className="size-4" />
+          </Button>
+          <Button variant="outline" size="icon" className="size-8" onClick={() => onStep(1)} disabled={!hasNext} aria-label="Next day">
+            <ChevronRight className="size-4" />
+          </Button>
+          <div className="ml-1.5 min-w-0 flex-1">
+            <p className="text-[11px] font-semibold text-muted-foreground">
+              {date.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}
+              {dateKey === today ? ' · Today' : ''}
+            </p>
+            <p className="truncate text-base font-bold text-foreground">
+              {date.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}
+            </p>
+          </div>
+          <Button variant="ghost" size="icon" className="size-8" onClick={onClose} aria-label="Close">
+            <X className="size-4" />
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {config ? (
+            <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold', config.box)}>
+              <span className={cn('size-1.5 rounded-full', config.dot)} />
+              {config.code} — {config.label}
+            </span>
+          ) : (
+            <span className="rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              {isSunday ? 'Sunday — off' : holiday ? offDayTypeLabel(holiday.type) : isFuture ? 'Upcoming' : 'No status'}
+            </span>
+          )}
+          {record?.isLate && <span className="rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold text-amber-800">Late</span>}
+          {record?.earlyDeparture && <span className="rounded-full bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-700">Left early</span>}
+          {record?.overtimeMinutes ? (
+            <span className="rounded-full bg-secondary px-2 py-1 text-xs font-semibold text-foreground">+{record.overtimeMinutes} min overtime</span>
+          ) : null}
+          {record && !record.isSettled && <span className="rounded-full bg-yellow-500/15 px-2 py-1 text-xs font-semibold text-yellow-800">May still change today</span>}
+        </div>
+      </header>
+
+      <div className="grid flex-1 content-start gap-5 px-5 py-4">
+        <Block>
+          <DayScans employeeId={employeeId} date={dateKey} />
+          {holiday && (
+            <Note>
+              {offDayTypeLabel(holiday.type)}: {holiday.label}
+            </Note>
+          )}
+          {record?.isAutoMarked && <p className="text-xs text-primary">Auto-marked from biometric scans</p>}
+          {record?.modifiedByRequest && <p className="text-xs text-amber-600">Modified by HR</p>}
+          {record?.status === 'O' && <Note tone="sky">{record.autoPaidOffNote ?? "This month's paid off (one a month, after probation)."}</Note>}
+          {pendingRequest && (
+            <Note tone="amber">
+              <p className="font-semibold">Change request waiting for the CEO/admin</p>
+              <p>
+                Asked: {pendingRequest.change.status ?? 'no status change'} — “{pendingRequest.reason}”
+              </p>
+            </Note>
+          )}
+          {overtime?.status === 'pending' && (
+            <Note tone="amber">
+              <p className="font-semibold">
+                Overtime waiting for {overtime.stage === 'hr' ? 'HR' : 'the content manager / Team Leader'} — {overtimeAsked} min
+              </p>
+              <p>
+                {[
+                  overtime.biometricMinutes ? `Biometric ${overtime.biometricMinutes} min` : null,
+                  overtime.appliedMinutes !== null ? `applied for ${overtime.appliedMinutes} min` : null,
+                  overtime.cmMinutes !== null ? `content manager says ${overtime.cmMinutes} min` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                . Not counted until HR approves it.
+              </p>
+            </Note>
+          )}
+          {overtime?.status === 'approved' && <Note tone="emerald">Overtime approved by HR: {overtime.approvedMinutes} min</Note>}
+          {overtime?.status === 'rejected' && (
+            <Note tone="red">
+              Overtime not approved by {overtime.rejectedStage === 'hr' ? 'HR' : 'the content manager / Team Leader'}
+              {overtime.rejectionReason ? ` — ${overtime.rejectionReason}` : ''}
+            </Note>
+          )}
+          {overtimeHeld && (
+            <Note tone="amber">
+              Biometric overtime of {record?.biometricOvertimeMinutes} min — above 60 minutes, so it is sent for approval once the day is closed and
+              counts only after HR approves it.
+            </Note>
+          )}
+          {canMark && record?.notes && (
+            <Note>
+              <p className="text-[10px]">Reason on file</p>
+              <p className="font-medium text-foreground">{record.notes}</p>
+            </Note>
+          )}
+        </Block>
+
+        {canMark && (
+          <Block title="Change this day">
+            {isFuture && <p className="text-xs text-muted-foreground">Upcoming day — only a paid off can be given ahead of time.</p>}
+            {isSunday && <p className="text-xs text-muted-foreground">Sundays don't take a status — record any time worked as overtime minutes.</p>}
+            {asRequest && !pendingRequest && (
+              <Note>
+                This day is more than {HR_EDIT_CUTOFF_DAYS} days old, so your change goes to the <b>CEO or admin</b> for approval.
+              </Note>
+            )}
+            {editable && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  {!isSunday && (
+                    <div className={cn('grid gap-1.5', isFuture && 'col-span-2')}>
+                      <Label className="text-xs text-muted-foreground">Status</Label>
+                      <Select
+                        value={status}
+                        onValueChange={(value) => {
+                          setStatus(value)
+                          // The L status already means "arrived late" — leaving the
+                          // checkbox on too would double-count this one day in the
+                          // Late→Short-Leave payroll pool (see attendancePenalties.js).
+                          if (value === 'L') setIsLate(false)
+                        }}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {!isFuture && <SelectItem value={NO_STATUS}>— No status —</SelectItem>}
+                          {Object.entries(STATUS_CONFIG)
+                            .filter(([key]) => !isFuture || key === 'O')
+                            .map(([key, cfg]) => (
+                              <SelectItem key={key} value={key}>
+                                {cfg.code} — {cfg.label}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {!isFuture && (
+                    <div className={cn('grid gap-1.5', isSunday && 'col-span-2')}>
+                      <Label htmlFor={`ot-${dateKey}`} className="text-xs text-muted-foreground">
+                        Overtime minutes
+                      </Label>
+                      <Input
+                        id={`ot-${dateKey}`}
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        step="1"
+                        value={overtimeMinutes}
+                        // Overtime and an early departure can share a day — e.g. arriving
+                        // well before shift start (morning overtime) and still leaving early.
+                        onChange={(e) => setOvertimeMinutes(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+                {!isFuture && (
+                  <div className="flex flex-wrap gap-x-5 gap-y-2">
+                    <label
+                      className={cn(
+                        'flex items-center gap-2 text-sm text-foreground select-none',
+                        status === 'L' ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                      )}
+                      title={status === 'L' ? 'Already covered by the L status' : undefined}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isLate}
+                        disabled={status === 'L'}
+                        onChange={(e) => setIsLate(e.target.checked)}
+                        className="size-4 cursor-pointer rounded border-border accent-primary disabled:cursor-not-allowed"
+                      />
+                      Late arrival
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground select-none">
+                      <input
+                        type="checkbox"
+                        checked={earlyDeparture}
+                        onChange={(e) => setEarlyDeparture(e.target.checked)}
+                        className="size-4 cursor-pointer rounded border-border accent-primary"
+                      />
+                      Early departure
+                    </label>
+                  </div>
+                )}
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`notes-${dateKey}`} className="text-xs text-muted-foreground">
+                    Reason{reasonRequired ? ' (required)' : ' (optional)'}
+                  </Label>
+                  <Textarea
+                    id={`notes-${dateKey}`}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder={reasonRequired ? 'Why are you marking/changing this day?' : 'Optional note'}
+                    className="min-h-16"
+                    rows={2}
+                  />
+                </div>
+              </>
+            )}
+          </Block>
+        )}
+
+        {isAdmin && (
+          <Block title="Off day for everyone">
+            {holiday ? (
+              <Button size="sm" variant="outline" className="justify-self-start" onClick={onRemoveOffDay} disabled={deleteHoliday.isPending}>
+                <CalendarOff className="size-4" />
+                Remove {offDayTypeLabel(holiday.type).toLowerCase()}
+              </Button>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {(['holiday', 'half_day', 'sl_day'] as const).map((type) => (
+                  <Button key={type} size="sm" variant="outline" className="px-2" onClick={() => onMarkOffDay(type)} disabled={createHoliday.isPending}>
+                    {offDayTypeLabel(type)}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </Block>
+        )}
+      </div>
+
+      {/* Save stays in view, however long the day's details are. */}
+      {editable && (
+        <footer className="sticky bottom-0 border-t border-border bg-card px-5 py-3">
+          <Button className="w-full" onClick={onSave} disabled={saving}>
+            {saving && <Loader2 className="size-4 animate-spin" />}
+            {asRequest ? 'Send for approval' : 'Save'}
+          </Button>
+        </footer>
+      )}
     </div>
   )
 }
