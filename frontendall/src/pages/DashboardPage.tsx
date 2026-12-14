@@ -258,6 +258,8 @@ export default function DashboardPage() {
 
           {(view === 'ceo' || view === 'admin') && (
             <div className="grid items-stretch gap-6 lg:grid-cols-2">
+              {/* The CEO approves the plans of action and the lead step: what is waiting on them. */}
+              {view === 'ceo' && tasksOn && <TicketsWaitingCard />}
               <MyEventResponsibilitiesWidget />
             </div>
           )}

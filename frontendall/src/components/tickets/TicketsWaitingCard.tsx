@@ -55,22 +55,23 @@ export function TicketsWaitingCard() {
   return (
     <DashboardCard
       icon={<ListTodo className="size-4" />}
-      title={total ? `Work waiting on you (${total})` : 'Work waiting on you'}
+      // Short enough that the count still shows on a 360px phone.
+      title={total ? `Waiting on you (${total})` : 'Waiting on you'}
       viewAllHref="/tasks/my-work"
-      viewAllLabel="Open My work"
+      viewAllLabel="My work"
     >
       {isLoading ? (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <Skeleton className="h-14 w-full rounded-xl" />
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       ) : !data || rows.length === 0 ? (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <DashboardCardEmpty icon={<ListTodo className="size-4" />} message="Nothing is waiting on you." />
           {data && data.me.manages && data.toStart > 0 && <ToStart n={data.toStart} />}
         </div>
       ) : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {shown.map(({ s, p }) => (
             <Link
               key={`${s}-${p._id}`}
@@ -82,7 +83,8 @@ export function TicketsWaitingCard() {
                 <p className="truncate text-sm font-semibold text-foreground">{p.isTask ? p.title : `${p.clientName} · ${p.typeLabel}`}</p>
                 <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className={cn('rounded-full px-1.5 py-px text-[10px] font-bold', TAG[s]?.cls)}>{TAG[s]?.label}</span>
-                  <span className="truncate">{p.isTask ? p.step?.label || p.stageLabel : p.stageLabel}</span>
+                  {/* A task's step is named after its button ("Done"), which reads as finished: show its client, if any. */}
+                  <span className="truncate">{p.isTask ? p.clientName : p.stageLabel}</span>
                 </p>
               </div>
               <span className={cn('shrink-0 text-xs font-bold', p.isOverdue ? 'text-red-700' : 'text-primary')}>
