@@ -327,7 +327,7 @@ export default function TicketsBoardPage() {
   // Every client and team to filter by (not just those on this page).
   const cards = useClientCards(monthKeyOf())
   const clients = useMemo(() => [...new Set([...(cards.data?.cards || []).map((c) => c.client.name), ...(meta?.teams || []).map((t) => t.title)].filter(Boolean))].sort((a, b) => a.localeCompare(b)), [cards.data, meta])
-  const kinds = useMemo(() => (meta?.pipelines || []).map((p) => p.name), [meta])
+  const kinds = useMemo(() => [...new Set((meta?.pipelines || []).map((p) => p.name))], [meta])
   const cal: CalendarTicket[] = view === 'mine' ? calendar.data || [] : []
 
   const views: { key: View; label: string; count?: number }[] = [

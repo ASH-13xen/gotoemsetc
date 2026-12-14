@@ -18,6 +18,11 @@ import { ClientMonthPage, ClientsPage } from '@/pages/ClientsPage'
 import CalendarPage from '@/pages/CalendarPage'
 import TodoPage from '@/pages/TodoPage'
 import MyWorkPage from '@/pages/MyWorkPage'
+import LivePage from '@/pages/LivePage'
+import IdleReportPage from '@/pages/IdleReportPage'
+import { ProgressClientPage, ProgressPage } from '@/pages/ProgressPage'
+import { useAuth } from '@/hooks/useAuth'
+import { useLiveUpdates } from '@/hooks/useBoard'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,14 +30,24 @@ const queryClient = new QueryClient({
   },
 })
 
+// One live connection for the whole app: when work changes anywhere, the open
+// screens fetch again (backend GET /board/stream).
+function LiveUpdates() {
+  const { token } = useAuth()
+  useLiveUpdates(Boolean(token))
+  return null
+}
+
 interface AppProps {
   // Set when mounted inside frontendall's shell (e.g. "/followups") so this
   // app's internal routes resolve under that prefix instead of the domain root.
   basename?: string
 }
 
-// Task Management — tickets (see backend services/ticket.service.js), client
-// work, shoots, time and the calendar (the meetings week and the due-tickets
+// Task Management — My work (Start and Done on each piece), the live team
+// board, each client's progress, and the month plans (backend
+// services/board.service.js over the tickets in services/ticket.service.js);
+// shoots, time and the calendar (the meetings week and the due-tickets
 // month, once the main app's Weekly and Task Calendars). The old
 // personal/team/event task screens were replaced; their records are untouched
 // in the database.
@@ -41,12 +56,19 @@ export default function App({ basename }: AppProps = {}) {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
+          <LiveUpdates />
           <BrowserRouter basename={basename}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               {/* Task Management opens on My work. */}
               <Route path="/" element={<Navigate to="/my-work" replace />} />
               <Route path="/my-work" element={<RequireAuth><MyWorkPage /></RequireAuth>} />
+              {/* Who is doing what right now (admin, CEO, Team Lead), and the day's idle report. */}
+              <Route path="/live" element={<RequireAuth><LivePage /></RequireAuth>} />
+              <Route path="/live/report" element={<RequireAuth><IdleReportPage /></RequireAuth>} />
+              {/* Each client's month: POA, shoot, edit, approval, posted — with the percentage. */}
+              <Route path="/progress" element={<RequireAuth><ProgressPage /></RequireAuth>} />
+              <Route path="/progress/:id" element={<RequireAuth><ProgressClientPage /></RequireAuth>} />
 
               <Route path="/tickets" element={<RequireAuth><TicketsBoardPage /></RequireAuth>} />
               <Route path="/tickets/:id" element={<RequireAuth><TicketPage /></RequireAuth>} />
@@ -63,8 +85,8 @@ export default function App({ basename }: AppProps = {}) {
               <Route path="/shoots" element={<RequireAuth><ShootsPage /></RequireAuth>} />
               <Route path="/time" element={<RequireAuth><TimePage /></RequireAuth>} />
               <Route path="/value" element={<RequireAuth><ValuePage /></RequireAuth>} />
-              {/* Old task links land on the board. */}
-              <Route path="*" element={<Navigate to="/tickets" replace />} />
+              {/* Old links land on My work. */}
+              <Route path="*" element={<Navigate to="/my-work" replace />} />
             </Routes>
           </BrowserRouter>
           <Toaster richColors position="top-right" />

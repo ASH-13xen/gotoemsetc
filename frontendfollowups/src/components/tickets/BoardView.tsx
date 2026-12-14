@@ -26,7 +26,7 @@ export const COLUMNS: { key: ColumnKey; label: string; hint: string }[] = [
   { key: 'post', label: 'Schedule & post', hint: 'Scheduled, uploaded' },
   { key: 'done', label: 'Done', hint: 'Completed or rejected' },
 ]
-const PLAN = new Set(['topic', 'topic_approved', 'script', 'script_approved'])
+const PLAN = new Set(['topic', 'topic_approved', 'script', 'script_approved', 'poa', 'poa_approved'])
 const SHOOT = new Set(['shoot_planned', 'shot', 'data_transferred'])
 const POST = new Set(['scheduled', 'uploaded'])
 

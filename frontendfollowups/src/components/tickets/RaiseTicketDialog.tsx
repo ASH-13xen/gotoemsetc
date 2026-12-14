@@ -57,6 +57,7 @@ function dueChoices(now = new Date()) {
 type Role = PlanRole
 const ROLES: Partial<Record<Pipeline, Role[]>> = {
   reel_v2: ['contentManager', 'shooter', 'editor', 'smm'],
+  reel_v3: ['contentManager', 'shooter', 'editor', 'smm'],
   post_v2: ['designer', 'smm', 'contentManager'],
   story_v2: ['smm', 'contentManager'],
 }
@@ -71,9 +72,9 @@ const DOES_BY_KIND: Partial<Record<Pipeline, Partial<Record<Role, string>>>> = {
   post_v2: { smm: 'approve & upload', contentManager: 'schedule' },
   story_v2: { smm: 'make & upload', contentManager: 'approve & schedule' },
 }
-const KINDS: Pipeline[] = ['general', 'reel_v2', 'post_v2', 'story_v2', 'custom']
-const CONTENT: Pipeline[] = ['reel_v2', 'post_v2', 'story_v2']
-const TYPE_OF: Partial<Record<Pipeline, ContentType>> = { reel_v2: 'reels', post_v2: 'posts', story_v2: 'stories' }
+const KINDS: Pipeline[] = ['general', 'reel_v3', 'post_v2', 'story_v2', 'custom']
+const CONTENT: Pipeline[] = ['reel_v3', 'post_v2', 'story_v2']
+const TYPE_OF: Partial<Record<Pipeline, ContentType>> = { reel_v2: 'reels', reel_v3: 'reels', post_v2: 'posts', story_v2: 'stories' }
 
 interface CustomStepDraft {
   label: string
@@ -279,7 +280,7 @@ export function RaiseTicketDialog({ trigger, listen = false, onRaised }: { trigg
     const firstOf = (r: Role) => p.people?.[r]?.[0]?._id || p[r]?._id || ''
     const fromTeam = teamDefaults(meta, p.team)
     setTeam(p.team)
-    setPeople(Object.fromEntries((ROLES.reel_v2 || []).concat('designer').map((r) => [r, firstOf(r) || fromTeam[r] || ''])) as Partial<Record<Role, string>>)
+    setPeople(Object.fromEntries((ROLES.reel_v3 || []).concat('designer').map((r) => [r, firstOf(r) || fromTeam[r] || ''])) as Partial<Record<Role, string>>)
   }, [content, client, month.data, meta])
 
   const pickChoices = useMemo(() => pickablePeople(meta, content ? team : null, !content), [meta, team, content])
@@ -466,7 +467,7 @@ export function RaiseTicketDialog({ trigger, listen = false, onRaised }: { trigg
         {trigger || (
           <Button>
             <Plus className="size-4" />
-            New ticket
+            New task
           </Button>
         )}
       </DialogTrigger>
@@ -484,7 +485,7 @@ export function RaiseTicketDialog({ trigger, listen = false, onRaised }: { trigg
             <span className="grid size-12 place-items-center rounded-full bg-emerald-500/12 text-emerald-700">
               <Check className="size-6" />
             </span>
-            <DialogTitle className="text-xl font-extrabold">{raised.code} raised</DialogTitle>
+            <DialogTitle className="text-xl font-extrabold">{raised.code} created</DialogTitle>
             <DialogDescription className="max-w-md">
               It is with {raised.raisedFor.name || raised.waitingOn[0] || 'its first person'} for “{raised.nextStepLabel || 'the next step'}”.
               {raised.deliverable ? ` Counted in ${raised.clientName}’s plan as an extra.` : ''}
@@ -501,22 +502,22 @@ export function RaiseTicketDialog({ trigger, listen = false, onRaised }: { trigg
                   navigate(`/tickets/${raised._id}`)
                 }}
               >
-                Open ticket
+                Open it
               </Button>
               <Button variant="outline" onClick={another}>
                 <Plus className="size-4" />
-                Raise another
+                Add another
               </Button>
               <Button variant="ghost" onClick={() => setOpen(false)}>
                 Done
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">Raise another keeps the kind, client and people.</p>
+            <p className="text-xs text-muted-foreground">Add another keeps the kind, client and people.</p>
           </div>
         ) : (
           <div className="grid gap-4 p-5 sm:p-6">
-            <DialogTitle className="text-base font-extrabold">New ticket</DialogTitle>
-            <DialogDescription className="sr-only">Title, kind, who it is for and when it is due. Ctrl + Enter raises it.</DialogDescription>
+            <DialogTitle className="text-base font-extrabold">New task</DialogTitle>
+            <DialogDescription className="sr-only">Title, kind, who it is for and when it is due. Ctrl + Enter creates it.</DialogDescription>
 
             {!meta ? (
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -813,7 +814,7 @@ export function RaiseTicketDialog({ trigger, listen = false, onRaised }: { trigg
                   <span className="text-[11px] text-muted-foreground">Kept as a draft if you close it</span>
                   <Button onClick={submit} disabled={raise.isPending}>
                     {raise.isPending && <Loader2 className="size-4 animate-spin" />}
-                    Raise ticket
+                    Create
                     <kbd className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold">Ctrl ↵</kbd>
                   </Button>
                 </div>

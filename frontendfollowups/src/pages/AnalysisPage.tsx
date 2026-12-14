@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import type { Analysis } from '@/api/tickets.api'
+import { pipelineName, type Analysis } from '@/api/tickets.api'
 import { useAnalysis, useTicketMeta } from '@/hooks/useTickets'
 import { fmtDate, fmtDateTime, fmtDuration } from '@/lib/ticketFormat'
 
@@ -92,7 +92,7 @@ export default function AnalysisPage() {
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
           {[
-            { label: 'Pipeline', value: pipeline, set: setPipeline, options: meta?.pipelines.map((p) => ({ v: p.key, l: p.name })) || [] },
+            { label: 'Pipeline', value: pipeline, set: setPipeline, options: meta?.pipelines.map((p) => ({ v: p.key, l: pipelineName(p) })) || [] },
             { label: 'Team', value: team, set: setTeam, options: meta?.teams.map((x) => ({ v: x._id, l: x.title })) || [] },
             { label: 'Person', value: person, set: setPerson, options: meta?.raisable.map((p) => ({ v: p._id, l: p.name })) || [] },
           ].map((f) => (

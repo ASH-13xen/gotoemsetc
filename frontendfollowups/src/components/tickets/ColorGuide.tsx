@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, Lock, Palette, PauseCircle } from 'lucide-react'
 import { fade } from '@/lib/ticketFormat'
-import type { TicketMeta } from '@/api/tickets.api'
+import { pipelineName, type TicketMeta } from '@/api/tickets.api'
 import { cn } from '@/lib/utils'
 
 // What every colour means — read from the server, so it is always the
@@ -18,7 +18,7 @@ export function ColorGuide({ meta, startOpen = false }: { meta: TicketMeta; star
         <span className="flex items-center gap-2">
           <span className="hidden gap-1 sm:flex">
             {meta.pipelines
-              .find((p) => p.key === 'reel_v2')
+              .find((p) => p.key === 'reel_v3')
               ?.steps.map((s) => <span key={s.key} className="size-2.5 rounded-full" style={{ background: s.color }} />)}
           </span>
           <ChevronDown className={cn('size-4 text-muted-foreground transition', open && 'rotate-180')} />
@@ -30,7 +30,7 @@ export function ColorGuide({ meta, startOpen = false }: { meta: TicketMeta; star
             .filter((p) => p.steps.length)
             .map((p) => (
               <div key={p.key}>
-                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">{p.name}</p>
+                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">{pipelineName(p)}</p>
                 <ul className="grid gap-1.5">
                   {p.steps.map((s) => (
                     <li key={s.key} className="flex items-center gap-2 text-xs">
@@ -46,7 +46,7 @@ export function ColorGuide({ meta, startOpen = false }: { meta: TicketMeta; star
             <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Kinds of ticket</p>
             <ul className="grid gap-1.5 text-xs">
               {meta.pipelines
-                .filter((p) => p.typeColor)
+                .filter((p) => p.typeColor && p.key !== 'reel_v2')
                 .map((p) => (
                   <li key={p.key} className="flex items-center gap-2">
                     <span className="size-3.5 shrink-0 rounded-full ring-1 ring-black/5" style={{ background: p.typeColor }} />

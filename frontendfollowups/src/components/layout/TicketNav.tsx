@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { BarChart3, Building2, CalendarDays, Camera, ChevronDown, Clock3, Home, Inbox, IndianRupee, LayoutList, ListChecks, PieChart, Search, Ticket } from 'lucide-react'
+import { Activity, BarChart3, Building2, CalendarDays, Camera, ChevronDown, Clock3, Hourglass, Home, Inbox, IndianRupee, LayoutList, ListChecks, PieChart, Plus, Search, Ticket, TrendingUp } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTicketMeta, useTicketSummary } from '@/hooks/useTickets'
 import { usePendingHours, useTimer } from '@/hooks/useWork'
 import { useTodoToVerify } from '@/hooks/useTodos'
+import { useOnYouCount } from '@/hooks/useBoard'
 import { hm } from '@/api/work.api'
 import { RaiseTicketDialog } from '@/components/tickets/RaiseTicketDialog'
+import { Button } from '@/components/ui/button'
+import { useAuth } from '@/hooks/useAuth'
+import { hasRole } from '@/lib/access'
 import { cn } from '@/lib/utils'
 import { CommandPalette } from './CommandPalette'
 
@@ -25,15 +29,18 @@ function Badge({ n, tone = 'primary' }: { n: number; tone?: 'primary' | 'amber' 
   )
 }
 
-// The bar across the top of Task Management: one row of tabs for everything
-// in it — tickets, client work, shoots, the calendar (meetings and due
-// dates), to-do lists, time — and, for the CEO and admin, the reports.
+// The bar across the top of Task Management: one row of tabs — My work (what
+// is on you, with Start and Done), the live team board (admin, CEO and Team
+// Lead), each client's progress, the month plans, shoots, the calendar, to-do
+// lists, time — and the reports. The old tickets list is kept under Reports.
 export function TicketNav() {
   const { data: meta } = useTicketMeta()
   const { data: summary } = useTicketSummary()
   const { data: timer } = useTimer()
   const { data: pending } = usePendingHours()
   const { pathname } = useLocation()
+  const { user } = useAuth()
+  const seesBoard = hasRole(user, 'admin', 'ceo', 'team_lead')
   const toVerify = useTodoToVerify().data?.counts.verify ?? 0
   const [reportsOpen, setReportsOpen] = useState(false)
   const [palette, setPalette] = useState(false)
@@ -50,15 +57,21 @@ export function TicketNav() {
   }, [])
   const top = meta?.me.seesEveryone
   const running = timer?.running
-  const waiting = summary ? summary.waitingCount + summary.calendarWaiting : 0
-  const onTickets = pathname.startsWith('/tickets') || pathname.startsWith('/calendar/items') || pathname.startsWith('/calendar/stories')
+  const waiting = useOnYouCount()
   const onCalendar = pathname === '/calendar'
+  const onLive = pathname === '/live'
   const reports = [
-    { to: '/submitted', label: 'Submitted', icon: Inbox, badge: summary?.unreviewed ?? 0 },
-    { to: '/analysis', label: 'Analysis', icon: BarChart3, badge: 0 },
-    { to: '/value', label: 'Client value', icon: IndianRupee, badge: 0 },
+    ...(seesBoard ? [{ to: '/live/report', label: 'The day’s report', icon: Hourglass, badge: 0 }] : []),
+    ...(top
+      ? [
+          { to: '/submitted', label: 'Submitted', icon: Inbox, badge: summary?.unreviewed ?? 0 },
+          { to: '/analysis', label: 'Analysis', icon: BarChart3, badge: 0 },
+          { to: '/value', label: 'Client value', icon: IndianRupee, badge: 0 },
+        ]
+      : []),
+    { to: '/tickets', label: 'All tickets (old view)', icon: Ticket, badge: 0 },
   ]
-  const onReports = reports.some((r) => pathname.startsWith(r.to))
+  const onReports = reports.some((r) => pathname.startsWith(r.to)) || pathname.startsWith('/calendar/items') || pathname.startsWith('/calendar/stories')
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/90 backdrop-blur-md">
@@ -74,15 +87,21 @@ export function TicketNav() {
             <NavLink to="/my-work" className={({ isActive }) => tabClass(isActive)}>
               <Home className="size-3.5" />
               My work
-            </NavLink>
-            <Link to="/tickets" className={tabClass(onTickets)} aria-current={onTickets ? 'page' : undefined}>
-              <Ticket className="size-3.5" />
-              Tickets
               <Badge n={waiting} />
-            </Link>
+            </NavLink>
+            {seesBoard && (
+              <Link to="/live" className={tabClass(onLive)} aria-current={onLive ? 'page' : undefined}>
+                <Activity className="size-3.5" />
+                Live
+              </Link>
+            )}
+            <NavLink to="/progress" className={({ isActive }) => tabClass(isActive)}>
+              <TrendingUp className="size-3.5" />
+              Progress
+            </NavLink>
             <NavLink to="/clients" className={({ isActive }) => tabClass(isActive)}>
               <Building2 className="size-3.5" />
-              Clients
+              Plans
             </NavLink>
             <NavLink to="/shoots" className={({ isActive }) => tabClass(isActive)}>
               <Camera className="size-3.5" />
@@ -102,7 +121,7 @@ export function TicketNav() {
               Time
               <Badge n={pending?.length ?? 0} tone="amber" />
             </NavLink>
-            {top && (
+            {reports.length > 0 && (
               <Popover open={reportsOpen} onOpenChange={setReportsOpen}>
                 <PopoverTrigger asChild>
                   <button type="button" className={tabClass(onReports)} aria-current={onReports ? 'page' : undefined}>
@@ -134,19 +153,29 @@ export function TicketNav() {
           <button type="button" onClick={() => setPalette(true)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-[13px] text-muted-foreground transition hover:bg-secondary/60" aria-label="Jump to (Ctrl K)" title="Jump to — Ctrl K">
             <Search className="size-3.5" />
             <span className="hidden 2xl:inline">Jump to</span>
-            <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] xl:inline">Ctrl K</kbd>
+            <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] 2xl:inline">Ctrl K</kbd>
           </button>
           {running && (
-            <Link to={running.ticket ? `/tickets/${running.ticket._id}` : '/time'} className="inline-flex max-w-56 items-center gap-2 rounded-full bg-emerald-500/12 px-3 py-1.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-500/30" title="Timer running">
+            <Link to={running.ticket ? '/my-work' : '/time'} className="inline-flex max-w-44 items-center gap-2 rounded-full bg-emerald-500/12 px-3 py-1.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-500/30" title="Timer running">
               <span className="relative flex size-2">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
               </span>
-              <span className="truncate">{running.ticket ? running.ticket.code : running.otherLabel}</span>
+              {/* "Demo Cafe · Post 5" — the month the title ends with left off. */}
+              <span className="truncate">{running.ticket ? running.ticket.title.replace(/ · [A-Z][a-z]+ \d{4}$/, '') : running.otherLabel}</span>
               <span className="font-mono">{hm(running.minutes)}</span>
             </Link>
           )}
-          <RaiseTicketDialog listen />
+          {/* A one-off task for someone (or for yourself); it shows in their My work. */}
+          <RaiseTicketDialog
+            listen
+            trigger={
+              <Button size="sm" className="h-9" aria-label="New task" title="New task (C)">
+                <Plus className="size-4" />
+                <span className="hidden 2xl:inline">New task</span>
+              </Button>
+            }
+          />
         </div>
       </div>
       <CommandPalette meta={meta} open={palette} onOpenChange={setPalette} />

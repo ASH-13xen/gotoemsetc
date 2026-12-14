@@ -11,8 +11,10 @@ function resolveApiBaseUrl(): string {
   return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`
 }
 
+export const API_BASE = resolveApiBaseUrl()
+
 export const apiClient = axios.create({
-  baseURL: resolveApiBaseUrl(),
+  baseURL: API_BASE,
 })
 
 apiClient.interceptors.request.use((config) => {

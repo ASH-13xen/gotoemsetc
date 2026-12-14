@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { errorMessage, type Ticket } from '@/api/tickets.api'
+import { errorMessage, isReel, type Ticket } from '@/api/tickets.api'
 import { cancelShoot, clock, completeShoot, createShoot, hm, todayKey, type Shoot } from '@/api/work.api'
 import { useTicketMeta, useWorkList } from '@/hooks/useTickets'
 import { useShoots, useWorkMutation } from '@/hooks/useWork'
@@ -404,7 +404,7 @@ export default function ShootsPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [planning, setPlanning] = useState(false)
   const [showEarlier, setShowEarlier] = useState(false)
-  const reels = useMemo(() => (lineup.data || []).filter((t) => t.pipeline === 'reel_v2'), [lineup.data])
+  const reels = useMemo(() => (lineup.data || []).filter((t) => isReel(t.pipeline)), [lineup.data])
   const pickedReels = reels.filter((r) => picked.has(r._id))
   // Waiting reels, a group per client, the most urgent client first.
   const byClient = useMemo(() => {

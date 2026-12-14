@@ -6,8 +6,12 @@ import { apiClient } from './client'
 
 // The work pipelines (General, Reel, Post, Story) are what new tickets use;
 // 'simple' and the old story/post/reel only show tickets made on them.
-export type Pipeline = 'general' | 'reel_v2' | 'post_v2' | 'story_v2' | 'custom' | 'simple' | 'story' | 'post' | 'reel'
-export const WORK_PIPELINES: Pipeline[] = ['general', 'reel_v2', 'post_v2', 'story_v2']
+export type Pipeline = 'general' | 'reel_v2' | 'reel_v3' | 'post_v2' | 'story_v2' | 'custom' | 'simple' | 'story' | 'post' | 'reel'
+export const WORK_PIPELINES: Pipeline[] = ['general', 'reel_v2', 'reel_v3', 'post_v2', 'story_v2']
+// Both reel tables: the older one (topic and script each approved) and, from 15 Dec 2026, one POA approval.
+export const isReel = (p: string) => p === 'reel_v2' || p === 'reel_v3'
+// Both reel tables are called "Reel"; where they are listed side by side, the older one says so.
+export const pipelineName = (p: { key: string; name: string }) => (p.key === 'reel_v2' ? 'Reel (older: topic and script approved separately)' : p.name)
 export type Lineup = 'shoot' | 'editing' | 'calendar' | 'posting' | 'shoot_day' | 'hold'
 export type WorkRole = 'designer' | 'shooter' | 'editor' | 'contentManager' | 'smm'
 export interface Person {

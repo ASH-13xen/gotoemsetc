@@ -19,10 +19,12 @@ interface Hit {
 }
 
 const PAGES: { label: string; to: string; words: string }[] = [
-  { label: 'My work', to: '/my-work', words: 'home landing mine' },
-  { label: 'Tickets', to: '/tickets', words: 'board list' },
-  { label: 'Tickets — locked, to start', to: '/tickets?view=to_start', words: 'start unlock' },
-  { label: 'Clients', to: '/clients', words: 'plan month' },
+  { label: 'My work', to: '/my-work', words: 'home landing mine start done approve' },
+  { label: 'Live team board', to: '/live', words: 'who working idle free editors designers videographers' },
+  { label: 'The day’s report', to: '/live/report', words: 'idle report timer scans' },
+  { label: 'Client progress', to: '/progress', words: 'percentage stages poa shoot edit approval' },
+  { label: 'Clients — month plans', to: '/clients', words: 'plan month start counts' },
+  { label: 'All tickets (old view)', to: '/tickets', words: 'board list tickets' },
   { label: 'Shoots', to: '/shoots', words: 'shoot lineup' },
   { label: 'Calendar — week', to: '/calendar?view=week', words: 'meetings weekly' },
   { label: 'Calendar — month', to: '/calendar?view=month', words: 'due dates task calendar' },
@@ -30,7 +32,7 @@ const PAGES: { label: string; to: string; words: string }[] = [
   { label: 'Time', to: '/time', words: 'hours timer' },
 ]
 
-// Ctrl K — jump to a ticket (by code or title), a client, a to-do list or a page.
+// Ctrl K — jump to a piece of work (by title or code), a client's progress, a to-do list or a page.
 export function CommandPalette({ meta, open, onOpenChange }: { meta: TicketMeta | undefined; open: boolean; onOpenChange: (v: boolean) => void }) {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
@@ -61,9 +63,9 @@ export function CommandPalette({ meta, open, onOpenChange }: { meta: TicketMeta 
     for (const x of [...(mine.data || []), ...(tickets.data || [])]) {
       if (seen.has(x._id) || !t) continue
       seen.add(x._id)
-      out.push({ key: `t${x._id}`, group: 'Tickets', label: x.title, hint: `${x.code} · ${x.stageLabel}`, to: `/tickets/${x._id}`, icon: TicketIcon, color: x.color })
+      out.push({ key: `t${x._id}`, group: 'Work', label: x.title, hint: `${x.code} · ${x.stageLabel}`, to: `/tickets/${x._id}`, icon: TicketIcon, color: x.color })
     }
-    if (t) for (const c of cards.data?.cards || []) if (has(c.client.name)) out.push({ key: `c${c.client._id}`, group: 'Clients', label: c.client.name, hint: c.team?.title, to: `/clients/${c.client._id}`, icon: Building2 })
+    if (t) for (const c of cards.data?.cards || []) if (has(c.client.name)) out.push({ key: `c${c.client._id}`, group: 'Clients', label: c.client.name, hint: c.team?.title, to: `/progress/${c.client._id}`, icon: Building2 })
     for (const l of lists.data || []) if (has(l.title)) out.push({ key: `l${l._id}`, group: 'To-do lists', label: l.title, hint: l.role === 'host' ? 'Your list' : `Hosted by ${l.host?.name}`, to: `/todos?list=${l._id}`, icon: ListChecks, color: l.color })
     for (const p of PAGES) if (has(`${p.label} ${p.words}`)) out.push({ key: `p${p.to}`, group: 'Pages', label: p.label, to: p.to, icon: FileText })
     return out.slice(0, 40)
@@ -80,7 +82,7 @@ export function CommandPalette({ meta, open, onOpenChange }: { meta: TicketMeta 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="top-[18%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">Jump to</DialogTitle>
-        <DialogDescription className="sr-only">Type a ticket code or title, a client, a list or a page. Arrow keys choose, Enter opens.</DialogDescription>
+        <DialogDescription className="sr-only">Type a piece of work (its title or code), a client, a list or a page. Arrow keys choose, Enter opens.</DialogDescription>
         <label className="flex items-center gap-2.5 border-b border-border px-4">
           <Search className="size-4 text-muted-foreground" />
           <input
@@ -99,7 +101,7 @@ export function CommandPalette({ meta, open, onOpenChange }: { meta: TicketMeta 
                 go(hits[at])
               }
             }}
-            placeholder="Jump to a ticket (TKT-0123 or a title), a client, a list…"
+            placeholder="Jump to a piece of work, a client, a list…"
             aria-label="Jump to"
             className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none"
           />

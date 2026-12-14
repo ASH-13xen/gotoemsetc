@@ -39,6 +39,7 @@ export const ROLE_LABEL: Record<string, string> = {
 export const WORK_FIELDS: Record<string, string[]> = {
   general: ['raisedFor', 'approver'],
   reel_v2: ['contentManager', 'shooter', 'editor', 'smm'],
+  reel_v3: ['contentManager', 'shooter', 'editor', 'smm'],
   post_v2: ['designer', 'smm', 'contentManager'],
   story_v2: ['smm', 'contentManager'],
 }
