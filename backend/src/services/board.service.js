@@ -188,6 +188,9 @@ function typeLabelOf(t) {
   if (wp.isReel(t.pipeline)) return 'Reel';
   return wp.PIPELINES[t.pipeline]?.name || 'Task';
 }
+const isTaskTicket = (t) => TASK_PIPELINES.includes(t.pipeline) || !wp.STAGES[t.pipeline];
+// How a finished or running piece is named in a list: a task by its title, client work by its kind ("Reel 3").
+const shownAs = (t) => (isTaskTicket(t) && t.title ? t.title : typeLabelOf(t));
 
 const fmtDay = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 
@@ -272,7 +275,7 @@ async function shapeAll(tickets, chart, { who: givenWho = null, running = null, 
       month: t.deliverable?.month || null,
       extra: Boolean(t.deliverable?.extra),
       carriedOver: Boolean(t.carriedOver),
-      isTask: TASK_PIPELINES.includes(t.pipeline) || !wp.STAGES[t.pipeline],
+      isTask: isTaskTicket(t),
       pipeline: t.pipeline,
       status: t.status,
       isRejected: Boolean(t.isRejected),
@@ -425,7 +428,7 @@ async function mine(user) {
   const evTickets = new Map((await Ticket.find({ _id: { $in: evs.map((e) => e.ticket) } }).select('number title clientName pipeline deliverable').lean()).map((t) => [idOf(t._id), t]));
   const doneToday = evs.map((e) => {
     const t = evTickets.get(idOf(e.ticket));
-    return { ticket: idOf(e.ticket), title: t?.title || '', clientName: t?.clientName || '', typeLabel: t ? typeLabelOf(t) : '', step: e.toLabel || e.toStage, at: e.at };
+    return { ticket: idOf(e.ticket), title: t?.title || '', clientName: t?.clientName || '', typeLabel: t ? shownAs(t) : '', step: e.toLabel || e.toStage, at: e.at };
   });
 
   // Not started yet, for those who start them.
@@ -638,7 +641,7 @@ async function people(user) {
   // A timer on something not in the open list (just finished): its title.
   const missing = runningTicketIds.filter((x) => !runningShaped.has(x));
   if (missing.length) {
-    (await Ticket.find({ _id: { $in: missing } }).select('number title clientName deliverable pipeline').lean()).forEach((t) => runningShaped.set(idOf(t._id), { _id: idOf(t._id), title: t.title, clientName: t.clientName || '', typeLabel: typeLabelOf(t), stageLabel: '' }));
+    (await Ticket.find({ _id: { $in: missing } }).select('number title clientName deliverable pipeline').lean()).forEach((t) => runningShaped.set(idOf(t._id), { _id: idOf(t._id), title: t.title, clientName: t.clientName || '', typeLabel: shownAs(t), isTask: isTaskTicket(t), stageLabel: '' }));
   }
 
   const cards = team.map(({ e, roles }) => {
@@ -662,7 +665,7 @@ async function people(user) {
     const idleSince = state === 'idle' || state === 'free' ? (sinceCandidates.length ? new Date(Math.max(...sinceCandidates.map((d) => d.getTime()))) : now.getTime() > shift.from ? new Date(shift.from) : null) : null;
     const done = evs.filter((x) => idOf(x.byEmployee) === k).map((x) => {
       const t = evTickets.get(idOf(x.ticket));
-      return { ticket: idOf(x.ticket), title: t?.title || '', typeLabel: t ? typeLabelOf(t) : '', clientName: t?.clientName || '', step: x.toLabel || x.toStage, at: x.at };
+      return { ticket: idOf(x.ticket), title: t?.title || '', typeLabel: t ? shownAs(t) : '', clientName: t?.clientName || '', step: x.toLabel || x.toStage, at: x.at };
     });
     return {
       _id: k,
@@ -778,7 +781,7 @@ async function idle(user, { date } = {}) {
     const longest = gaps.reduce((m, g) => (g.to - g.from > m.to - m.from ? g : m), { from: 0, to: 0 });
     const finished = evs.filter((x) => idOf(x.byEmployee) === k).map((x) => {
       const t = evTickets.get(idOf(x.ticket));
-      return { ticket: idOf(x.ticket), title: t?.title || '', typeLabel: t ? typeLabelOf(t) : '', clientName: t?.clientName || '', step: x.toLabel || x.toStage, at: x.at };
+      return { ticket: idOf(x.ticket), title: t?.title || '', typeLabel: t ? shownAs(t) : '', clientName: t?.clientName || '', step: x.toLabel || x.toStage, at: x.at };
     });
     return {
       _id: k,
@@ -796,7 +799,7 @@ async function idle(user, { date } = {}) {
       longestIdle: longest.to > longest.from ? { from: new Date(longest.from), to: new Date(longest.to), minutes: Math.round((longest.to - longest.from) / MIN) } : null,
       worked: segs.map((s) => {
         const t = s.l.ticket ? tmap.get(idOf(s.l.ticket)) : null;
-        return { from: new Date(s.from), to: new Date(s.to), label: t ? `${t.clientName ? `${t.clientName} · ` : ''}${typeLabelOf(t)}` : cw.OTHER_WORK[s.l.otherKind] || s.l.source };
+        return { from: new Date(s.from), to: new Date(s.to), label: t ? `${t.clientName ? `${t.clientName} · ` : ''}${shownAs(t)}` : cw.OTHER_WORK[s.l.otherKind] || s.l.source };
       }),
       idle: gaps.map((g) => ({ from: new Date(g.from), to: new Date(g.to), minutes: Math.round((g.to - g.from) / MIN) })),
       finished,
