@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, BarChart3, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { TicketNav } from '@/components/layout/TicketNav'
 import { Skeleton } from '@/components/ui/skeleton'
 import { clock, hm } from '@/components/board/PieceRow'
@@ -34,6 +34,100 @@ function Timeline({ row, report }: { row: IdleRow; report: IdleReport }) {
   )
 }
 
+type Hour = { label: string; left: number }
+
+// The hour scale over a timeline: every other hour, so the labels never run into each other.
+function Axis({ hours, className }: { hours: Hour[]; className?: string }) {
+  return (
+    <div className={cn('relative h-4 text-[10.5px] font-semibold whitespace-nowrap text-muted-foreground normal-case', className)} aria-hidden>
+      {hours
+        .filter((_, i) => i % 2 === 0)
+        .map((h) => (
+          <span key={h.left} className={cn('absolute', h.left <= 0 ? '' : h.left >= 100 ? '-translate-x-full' : '-translate-x-1/2')} style={{ left: `${h.left}%` }}>
+            {h.label}
+          </span>
+        ))}
+    </div>
+  )
+}
+
+// One line per person from lg up (the columns line up with the header); a card below that.
+const COLS = 'lg:grid-cols-[11rem_8rem_minmax(0,1fr)_4.5rem_4.5rem_9rem_3rem]'
+
+function ReportRow({ r, report, hours }: { r: IdleRow; report: IdleReport; hours: Hour[] }) {
+  const [open, setOpen] = useState(false)
+  const idleTone = r.idleMinutes >= 120 ? 'text-red-700' : r.idleMinutes >= 60 ? 'text-amber-700' : ''
+  const label = 'text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase lg:hidden'
+  return (
+    <li className="border-b border-border/70 px-3 py-2.5 last:border-0">
+      <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 lg:items-center', COLS)}>
+        <div className="min-w-0">
+          <span className="block font-bold break-words">{r.name}</span>
+          <span className="text-[11px] text-muted-foreground">{r.roles.map((x) => ROLE_SHORT[x] || x).join(' · ')}</span>
+        </div>
+        <div className="text-right text-xs whitespace-nowrap lg:text-left">
+          {r.onLeave ? <span className="font-semibold text-muted-foreground">On leave</span> : r.inFrom ? `${clock(r.inFrom)} – ${r.inTo ? clock(r.inTo) : '…'}` : <span className="text-muted-foreground">No scan</span>}
+          {r.worksFromHome && <span className="block text-[10px] text-muted-foreground">works from home</span>}
+        </div>
+        <div className="col-span-2 grid grid-cols-1 gap-0.5 lg:col-span-1">
+          <Timeline row={r} report={report} />
+          <Axis hours={hours} className="lg:hidden" />
+        </div>
+        <div className="col-span-2 grid grid-cols-3 gap-x-3 gap-y-1.5 text-sm lg:contents">
+          <div className="grid lg:block lg:text-right">
+            <span className={label}>Timer</span>
+            <span className="font-semibold whitespace-nowrap">{hm(r.workedMinutes)}</span>
+          </div>
+          <div className="grid lg:block lg:text-right">
+            <span className={label}>Idle</span>
+            <span className={cn('font-semibold whitespace-nowrap', idleTone)}>{r.inMinutes ? hm(r.idleMinutes) : '—'}</span>
+          </div>
+          <div className="order-last col-span-3 grid text-xs lg:order-none lg:col-span-1 lg:block">
+            <span className={label}>Longest idle</span>
+            {r.longestIdle ? (
+              <span>
+                <span className="font-semibold">{hm(r.longestIdle.minutes)}</span>{' '}
+                <span className="whitespace-nowrap text-muted-foreground lg:block">
+                  {clock(r.longestIdle.from)}–{clock(r.longestIdle.to)}
+                </span>
+              </span>
+            ) : (
+              <span>—</span>
+            )}
+          </div>
+          <div className="grid lg:block lg:text-right">
+            <span className={label}>Done</span>
+            {r.finished.length ? (
+              <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="inline-flex w-fit items-center gap-0.5 font-bold text-primary hover:underline lg:ml-auto">
+                {r.finished.length}
+                <ChevronDown className={cn('size-3.5 transition', open && 'rotate-180')} />
+              </button>
+            ) : (
+              <span>0</span>
+            )}
+          </div>
+        </div>
+        {open && r.finished.length > 0 && (
+          <ul className="col-span-full grid grid-cols-1 gap-0.5 rounded-xl bg-secondary/50 px-3 py-2 text-xs">
+            {r.finished.map((f, i) => (
+              <li key={i} className="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-2">
+                <span className="text-muted-foreground">{clock(f.at)}</span>
+                <span className="min-w-0 break-words">
+                  <b>
+                    {f.clientName ? `${f.clientName} · ` : ''}
+                    {f.typeLabel}
+                  </b>{' '}
+                  — {f.step}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </li>
+  )
+}
+
 // The day's report — admin, the CEO and the Team Lead: each person's day from
 // their scans and their timer. In (first to last scan), on the timer, idle
 // (in, not on anything; lunch left out), their longest idle stretch, and what
@@ -54,7 +148,7 @@ export default function IdleReportPage() {
   const today = istKey(new Date())
   const hours = useMemo(() => {
     if (!data) return []
-    const out: { label: string; left: number }[] = []
+    const out: Hour[] = []
     const from = new Date(data.dayStart).getTime()
     const to = new Date(data.dayEnd).getTime()
     for (let t = from; t <= to; t += 3600000) out.push({ label: clock(new Date(t)).replace(':00', ''), left: ((t - from) / (to - from)) * 100 })
@@ -64,7 +158,7 @@ export default function IdleReportPage() {
   return (
     <>
       <TicketNav />
-      <main className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto grid grid-cols-1 w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
         <Link to="/live" className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-3.5" /> Live team board
         </Link>
@@ -132,64 +226,21 @@ export default function IdleReportPage() {
                 ))}
               </span>
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-              <table className="w-full min-w-[900px] text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-[11px] font-extrabold tracking-wider text-muted-foreground uppercase">
-                    <th className="px-3 py-2">Person</th>
-                    <th className="px-3 py-2">In</th>
-                    <th className="w-[38%] px-3 py-2">
-                      <div className="relative h-4">
-                        {hours.map((h) => (
-                          <span key={h.left} className="absolute -translate-x-1/2 font-semibold normal-case" style={{ left: `${h.left}%` }}>
-                            {h.label}
-                          </span>
-                        ))}
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-right">Timer</th>
-                    <th className="px-3 py-2 text-right">Idle</th>
-                    <th className="px-3 py-2">Longest idle</th>
-                    <th className="px-3 py-2 text-right">Done</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r._id} className="border-b border-border/70 align-middle last:border-0">
-                      <td className="px-3 py-2">
-                        <span className="block font-bold">{r.name}</span>
-                        <span className="text-[11px] text-muted-foreground">{r.roles.map((x) => ROLE_SHORT[x] || x).join(' · ')}</span>
-                      </td>
-                      <td className="px-3 py-2 text-xs whitespace-nowrap">
-                        {r.onLeave ? <span className="font-semibold text-muted-foreground">On leave</span> : r.inFrom ? `${clock(r.inFrom)} – ${r.inTo ? clock(r.inTo) : '…'}` : <span className="text-muted-foreground">No scan</span>}
-                        {r.worksFromHome && <span className="block text-[10px] text-muted-foreground">works from home</span>}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Timeline row={r} report={data} />
-                      </td>
-                      <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">{hm(r.workedMinutes)}</td>
-                      <td className={cn('px-3 py-2 text-right font-semibold whitespace-nowrap', r.idleMinutes >= 120 && 'text-red-700', r.idleMinutes >= 60 && r.idleMinutes < 120 && 'text-amber-700')}>{r.inMinutes ? hm(r.idleMinutes) : '—'}</td>
-                      <td className="px-3 py-2 text-xs whitespace-nowrap">{r.longestIdle ? `${hm(r.longestIdle.minutes)} (${clock(r.longestIdle.from)}–${clock(r.longestIdle.to)})` : '—'}</td>
-                      <td className="px-3 py-2 text-right">
-                        {r.finished.length ? (
-                          <details className="inline-block text-left">
-                            <summary className="cursor-pointer font-bold text-primary">{r.finished.length}</summary>
-                            <ul className="absolute z-10 mt-1 grid max-w-xs gap-0.5 rounded-xl border border-border bg-popover p-2 text-xs shadow-lg">
-                              {r.finished.map((f, i) => (
-                                <li key={i}>
-                                  {clock(f.at)} · <b>{f.clientName ? `${f.clientName} · ` : ''}{f.typeLabel}</b> — {f.step}
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        ) : (
-                          '0'
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="rounded-2xl border border-border bg-card">
+              <div className={cn('hidden gap-x-3 border-b border-border px-3 py-2 text-left text-[11px] font-extrabold tracking-wider text-muted-foreground uppercase lg:grid', COLS)}>
+                <span>Person</span>
+                <span>In</span>
+                <Axis hours={hours} />
+                <span className="text-right">Timer</span>
+                <span className="text-right">Idle</span>
+                <span>Longest idle</span>
+                <span className="text-right">Done</span>
+              </div>
+              <ul>
+                {rows.map((r) => (
+                  <ReportRow key={r._id} r={r} report={data} hours={hours} />
+                ))}
+              </ul>
               {!rows.length && <p className="px-6 py-10 text-center text-sm text-muted-foreground">Nobody is on client work yet.</p>}
             </div>
             <p className="text-xs text-muted-foreground">Idle is the time between someone’s first and last scan when their timer wasn’t running. It is only as good as people pressing Start — someone who works without it shows as idle.</p>

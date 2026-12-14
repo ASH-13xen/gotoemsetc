@@ -125,27 +125,27 @@ function AskDialog({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-3"
+          className="grid grid-cols-1 gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             submit()
           }}
         >
           {ask === 'link' && (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <label className="grid grid-cols-1 gap-1.5 text-sm font-semibold">
               {shoot ? 'Footage link (Drive) — add it now and it goes straight to the editor' : piece.step?.key === 'uploaded' ? 'Link to the post' : 'Link'}
               <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" inputMode="url" />
               {shoot && <span className="text-xs font-normal text-muted-foreground">Leave it empty to add the footage link later — it will wait in your To do.</span>}
             </label>
           )}
           {ask === 'date' && (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <label className="grid grid-cols-1 gap-1.5 text-sm font-semibold">
               Posting date and time
               <DateTimePicker value={date} onChange={setDate} placeholder="Choose the date and time" />
             </label>
           )}
           {(ask === 'back' || ask === 'clientBack') && (
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <label className="grid grid-cols-1 gap-1.5 text-sm font-semibold">
               {ask === 'clientBack' ? 'The client’s changes' : 'What needs changing'}
               <Textarea autoFocus rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Be specific — it goes to whoever does it next" />
             </label>
@@ -223,7 +223,7 @@ export function PieceActions({ piece, section, me, big = false }: { piece: Piece
   }
   return (
     <>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">{buttons}</div>
+      <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5">{buttons}</div>
       {ask && <AskDialog piece={piece} ask={ask} onClose={() => setAsk(null)} />}
     </>
   )
@@ -242,7 +242,7 @@ export function PieceRow({ piece, section, me, onOpen, showClient = true }: { pi
       )}
     >
       <TypeDot color={piece.typeColor || piece.color} />
-      <button type="button" onClick={() => onOpen?.(piece._id)} className="grid min-w-0 flex-[1_1_260px] gap-1 text-left">
+      <button type="button" onClick={() => onOpen?.(piece._id)} className="grid grid-cols-1 min-w-0 flex-[1_1_260px] gap-1 text-left">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           {showClient && piece.clientName && <span className="truncate text-[14px] font-extrabold">{piece.clientName}</span>}
           <span className={cn('text-[14px] font-semibold', !showClient || !piece.clientName ? 'font-extrabold' : 'text-foreground/80')}>{piece.isTask ? piece.title : piece.typeLabel}</span>

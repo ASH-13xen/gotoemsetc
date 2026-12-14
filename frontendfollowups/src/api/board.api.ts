@@ -104,7 +104,7 @@ export interface PersonCard {
   designation: string
   roles: Role[]
   state: PersonState
-  now: { kind: 'piece'; piece: Pick<Piece, '_id' | 'title' | 'clientName' | 'typeLabel' | 'stageLabel'> | null; since: string } | { kind: 'other'; label: string; since: string } | null
+  now: { kind: 'piece'; piece: Pick<Piece, '_id' | 'title' | 'clientName' | 'typeLabel' | 'stageLabel' | 'isTask'> | null; since: string } | { kind: 'other'; label: string; since: string } | null
   idleSince: string | null
   inToday: boolean
   firstScan: string | null

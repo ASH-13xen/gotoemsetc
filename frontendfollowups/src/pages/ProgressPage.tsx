@@ -44,7 +44,7 @@ export function PercentBar({ percent, className, big = false }: { percent: numbe
 
 export function TypeStages({ t, compact = false }: { t: TypeTally; compact?: boolean }) {
   return (
-    <div className={cn('grid gap-1.5', !compact && 'rounded-2xl border border-border bg-card p-3')}>
+    <div className={cn('grid grid-cols-1 content-start gap-1.5', !compact && 'rounded-2xl border border-border bg-card p-3')}>
       <div className="flex items-baseline gap-2">
         <span className="size-2.5 rounded-full" style={{ background: TYPE_COLOR[t.key] }} />
         <span className="text-sm font-extrabold">
@@ -54,15 +54,15 @@ export function TypeStages({ t, compact = false }: { t: TypeTally; compact?: boo
           {t.done} posted{t.notStarted ? ` · ${t.notStarted} not started` : ''}
         </span>
       </div>
-      <div className={cn('grid gap-1.5', compact ? 'grid-cols-[repeat(auto-fill,minmax(88px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(104px,1fr))]')}>
+      <div className={cn('grid gap-1.5', compact ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,96px),1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(min(100%,108px),1fr))]')}>
         {t.stages.map((s) => {
           const pct = s.total ? Math.round((s.done / s.total) * 100) : 0
           const left = s.total - s.done
           return (
-            <div key={s.key} className="grid gap-1 rounded-xl bg-secondary/50 px-2 py-1.5" title={`${s.label}: ${s.done} done, ${left} left`}>
-              <span className="flex items-baseline justify-between gap-1 text-[11px] font-bold">
-                <span>{s.label}</span>
-                <span className="tabular-nums">
+            <div key={s.key} className="grid min-w-0 grid-cols-1 gap-1 rounded-xl bg-secondary/50 px-2 py-1.5" title={`${s.label}: ${s.done} done, ${left} left`}>
+              <span className="flex min-w-0 items-baseline justify-between gap-1 text-[11px] font-bold">
+                <span className="min-w-0 truncate">{s.label}</span>
+                <span className="shrink-0 tabular-nums">
                   {s.done}/{s.total}
                 </span>
               </span>
@@ -132,16 +132,23 @@ function GiveTo({ piece, options }: { piece: Piece; options: ClientBoard['option
 
 export function PieceLine({ p, onOpen, options, canReassign }: { p: Piece; onOpen: (id: string) => void; options: ClientBoard['options']; canReassign: boolean }) {
   return (
+    // A phone stacks it — name and due date, the stages, who has it, Give to; from md up it is one line.
     <li className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2', p.status === 'completed' && 'opacity-70')}>
       <TypeDot color={p.typeColor || p.color} />
-      <button type="button" onClick={() => onOpen(p._id)} className="w-28 shrink-0 text-left text-sm font-extrabold hover:underline">
+      <button type="button" onClick={() => onOpen(p._id)} className="min-w-0 flex-1 text-left text-sm font-extrabold hover:underline md:w-28 md:flex-none md:shrink-0">
         {p.typeLabel}
         {p.extra && <span className="ml-1 rounded bg-amber-500/12 px-1 text-[10px] font-bold text-amber-700">extra</span>}
       </button>
-      <StageTrail stages={p.stages} current={p.stageKey} className="min-w-0" />
-      <span className={cn('min-w-0 flex-1 truncate text-xs', p.working.length ? 'font-bold text-emerald-700' : p.isSentBack ? 'font-semibold text-pink-700' : 'text-muted-foreground')}>{p.statusText}</span>
-      {p.status === 'open' && !p.locked && !p.parkedIn && <span className={cn('text-[11px] font-semibold whitespace-nowrap', p.isOverdue ? 'text-red-700' : 'text-muted-foreground')}>{dueText(p)}</span>}
-      {canReassign && <GiveTo piece={p} options={options} />}
+      {p.status === 'open' && !p.locked && !p.parkedIn && <span className={cn('order-1 text-[11px] font-semibold whitespace-nowrap md:order-4', p.isOverdue ? 'text-red-700' : 'text-muted-foreground')}>{dueText(p)}</span>}
+      <StageTrail stages={p.stages} current={p.stageKey} className="order-2 min-w-0 basis-full pl-[22px] md:basis-auto md:pl-0" />
+      <span title={p.statusText} className={cn('order-3 min-w-0 basis-full pl-[22px] text-xs md:flex-1 md:basis-0 md:truncate md:pl-0', p.working.length ? 'font-bold text-emerald-700' : p.isSentBack ? 'font-semibold text-pink-700' : 'text-muted-foreground')}>
+        {p.statusText}
+      </span>
+      {canReassign && (
+        <span className="order-5 pl-[22px] md:pl-0">
+          <GiveTo piece={p} options={options} />
+        </span>
+      )}
     </li>
   )
 }
@@ -161,8 +168,8 @@ export function ClientBoardView({ data, onOpen, startHref }: { data: ClientBoard
     return out
   }, [data])
   return (
-    <div className="grid gap-4">
-      <section className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+    <div className="grid grid-cols-1 gap-4">
+      <section className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <p className="text-xs font-semibold text-muted-foreground">
@@ -188,14 +195,14 @@ export function ClientBoardView({ data, onOpen, startHref }: { data: ClientBoard
         )}
       </section>
       {data.types.length > 0 && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {data.types.map((t) => (
             <TypeStages key={t.key} t={t} />
           ))}
         </div>
       )}
       {groups.map((g) => (
-        <section key={g.key} aria-label={g.label} className="grid gap-1">
+        <section key={g.key} aria-label={g.label} className="grid grid-cols-1 gap-1">
           <h2 className="px-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
             {g.label} · {g.pieces.length}
           </h2>
@@ -207,7 +214,7 @@ export function ClientBoardView({ data, onOpen, startHref }: { data: ClientBoard
         </section>
       ))}
       {data.carriedOver.length > 0 && (
-        <section aria-label="Still open from earlier months" className="grid gap-1">
+        <section aria-label="Still open from earlier months" className="grid grid-cols-1 gap-1">
           <h2 className="px-1 text-[11px] font-extrabold tracking-[0.12em] text-orange-700 uppercase">Still open from earlier months · {data.carriedOver.length}</h2>
           <ul className="divide-y divide-border rounded-2xl border border-orange-200 bg-card">
             {data.carriedOver.map((p) => (
@@ -232,7 +239,7 @@ export function ProgressPage() {
   return (
     <>
       <TicketNav />
-      <main className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto grid grid-cols-1 w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-black tracking-tight">
@@ -248,7 +255,7 @@ export function ProgressPage() {
           <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">Progress couldn’t be loaded — refresh the page.</p>
         ) : (
           <>
-            <section className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+            <section className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-sm font-extrabold">All clients · {data.monthLabel}</p>
                 <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-2.5 text-sm">
@@ -258,17 +265,17 @@ export function ProgressPage() {
               </div>
               <PercentBar percent={data.percent} big />
               {data.types.length > 0 && (
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {data.types.map((t) => (
                     <TypeStages key={t.key} t={t} compact />
                   ))}
                 </div>
               )}
             </section>
-            <ul className="grid gap-2">
+            <ul className="grid grid-cols-1 gap-2">
               {rows.map((c) => (
                 <li key={c.client._id}>
-                  <Link to={`/progress/${c.client._id}?month=${month}`} className="grid gap-2 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30 hover:shadow-sm">
+                  <Link to={`/progress/${c.client._id}?month=${month}`} className="grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30 hover:shadow-sm">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                       <span className="flex items-center gap-2">
                         {c.client.logoUrl ? <img src={c.client.logoUrl} alt="" className="size-7 rounded-lg object-cover" /> : <span className="grid size-7 place-items-center rounded-lg bg-secondary text-xs font-black">{c.client.name[0]}</span>}
@@ -314,7 +321,7 @@ export function ProgressClientPage() {
   return (
     <>
       <TicketNav />
-      <main className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto grid grid-cols-1 w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
         <Link to={`/progress?month=${month}`} className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-3.5" /> All clients
         </Link>

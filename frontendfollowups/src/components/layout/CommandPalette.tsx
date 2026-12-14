@@ -59,13 +59,14 @@ export function CommandPalette({ meta, open, onOpenChange }: { meta: TicketMeta 
     const t = q.trim().toLowerCase()
     const out: Hit[] = []
     const has = (s: string) => !t || s.toLowerCase().includes(t)
+    // A client whose name matches comes first: typing a client's name means that client, not one of its pieces.
+    if (t) for (const c of cards.data?.cards || []) if (has(c.client.name)) out.push({ key: `c${c.client._id}`, group: 'Clients', label: c.client.name, hint: c.team?.title, to: `/progress/${c.client._id}`, icon: Building2 })
     const seen = new Set<string>()
     for (const x of [...(mine.data || []), ...(tickets.data || [])]) {
       if (seen.has(x._id) || !t) continue
       seen.add(x._id)
       out.push({ key: `t${x._id}`, group: 'Work', label: x.title, hint: `${x.code} · ${x.stageLabel}`, to: `/tickets/${x._id}`, icon: TicketIcon, color: x.color })
     }
-    if (t) for (const c of cards.data?.cards || []) if (has(c.client.name)) out.push({ key: `c${c.client._id}`, group: 'Clients', label: c.client.name, hint: c.team?.title, to: `/progress/${c.client._id}`, icon: Building2 })
     for (const l of lists.data || []) if (has(l.title)) out.push({ key: `l${l._id}`, group: 'To-do lists', label: l.title, hint: l.role === 'host' ? 'Your list' : `Hosted by ${l.host?.name}`, to: `/todos?list=${l._id}`, icon: ListChecks, color: l.color })
     for (const p of PAGES) if (has(`${p.label} ${p.words}`)) out.push({ key: `p${p.to}`, group: 'Pages', label: p.label, to: p.to, icon: FileText })
     return out.slice(0, 40)

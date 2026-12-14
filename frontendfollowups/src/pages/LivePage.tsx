@@ -57,8 +57,9 @@ function PieceChip({ piece, from, people, onMove, onOpen }: { piece: Piece; from
     >
       {movable && <GripVertical className="size-3 shrink-0 text-muted-foreground/60" />}
       <span className="size-2 shrink-0 rounded-full" style={{ background: piece.typeColor || piece.color }} />
-      <button type="button" onClick={() => onOpen(piece._id)} className="min-w-0 flex-1 truncate text-left">
-        <b>{piece.clientName || piece.title}</b> {piece.isTask ? '' : `· ${piece.typeLabel} · ${piece.stageLabel}`}
+      <button type="button" onClick={() => onOpen(piece._id)} className="grid min-w-0 flex-1 grid-cols-1 text-left leading-tight" title={[piece.clientName, piece.isTask ? piece.title : `${piece.typeLabel} · ${piece.stageLabel}`].filter(Boolean).join(' · ')}>
+        <span className="truncate font-bold">{piece.isTask ? piece.title : `${piece.typeLabel} · ${piece.stageLabel}`}</span>
+        <span className="truncate text-[10.5px] text-muted-foreground">{piece.clientName || 'Task'}</span>
       </button>
       <span className={cn('shrink-0 text-[10.5px] font-semibold', piece.isOverdue ? 'text-red-700' : 'text-muted-foreground')}>{dueText(piece).replace('Due ', '')}</span>
       {movable && field && (
@@ -115,7 +116,7 @@ function Person({ p, everyone, now, onMove, onOpen, canMove }: { p: PersonCard; 
         const piece = from ? [...from.queue, ...from.approve].find((x) => x._id === d.id) : null
         if (piece?.moveField && fits(piece, p)) onMove({ piece, field: piece.moveField, from, to: { _id: p._id, name: p.name } })
       }}
-      className={cn('relative grid content-start gap-2 overflow-hidden rounded-2xl border border-border bg-card p-3 pt-3.5 transition', over && 'ring-2 ring-primary', p.state === 'away' && 'opacity-60')}
+      className={cn('relative grid grid-cols-1 content-start gap-2 overflow-hidden rounded-2xl border border-border bg-card p-3 pt-3.5 transition', over && 'ring-2 ring-primary', p.state === 'away' && 'opacity-60')}
     >
       <span className={cn('absolute inset-x-0 top-0 h-1', st.bar)} />
       <header className="flex items-start gap-2">
@@ -127,24 +128,28 @@ function Person({ p, everyone, now, onMove, onOpen, canMove }: { p: PersonCard; 
             .join('')
             .toUpperCase()}
         </span>
-        <div className="grid min-w-0 flex-1">
-          <span className="truncate text-sm font-extrabold">{p.name}</span>
-          <span className="truncate text-[11px] text-muted-foreground">{p.designation || p.roles.join(', ')}</span>
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+          <span className="truncate text-sm font-extrabold" title={p.name}>
+            {p.name}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className={cn('shrink-0 rounded-full px-2 py-px text-[10.5px] font-extrabold whitespace-nowrap', st.chip)}>
+              {p.onLeave ? 'On leave' : st.label}
+              {since !== null && p.state !== 'away' ? ` · ${hm(since)}` : ''}
+            </span>
+            <span className="truncate text-[11px] text-muted-foreground">{p.designation || p.roles.join(', ')}</span>
+          </span>
         </div>
-        <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold', st.chip)}>
-          {p.onLeave ? 'On leave' : st.label}
-          {since !== null && p.state !== 'away' ? ` · ${hm(since)}` : ''}
-        </span>
       </header>
 
       {p.now?.kind === 'piece' && p.now.piece ? (
-        <button type="button" onClick={() => p.now?.kind === 'piece' && p.now.piece && onOpen(p.now.piece._id)} className="grid gap-0.5 rounded-xl bg-emerald-500/[0.08] px-2.5 py-2 text-left ring-1 ring-emerald-500/25">
+        <button type="button" onClick={() => p.now?.kind === 'piece' && p.now.piece && onOpen(p.now.piece._id)} className="grid grid-cols-1 gap-0.5 rounded-xl bg-emerald-500/[0.08] px-2.5 py-2 text-left ring-1 ring-emerald-500/25">
           <span className="text-[10px] font-extrabold tracking-wider text-emerald-800 uppercase">Now · since {clock(p.now.since)}</span>
           <span className="truncate text-[13px] font-bold">
             {p.now.piece.clientName ? `${p.now.piece.clientName} · ` : ''}
-            {p.now.piece.typeLabel || p.now.piece.title}
+            {p.now.piece.isTask ? p.now.piece.title : p.now.piece.typeLabel || p.now.piece.title}
           </span>
-          {p.now.piece.stageLabel && <span className="text-[11px] text-muted-foreground">{p.now.piece.stageLabel}</span>}
+          {p.now.piece.stageLabel && !p.now.piece.isTask && <span className="text-[11px] text-muted-foreground">{p.now.piece.stageLabel}</span>}
         </button>
       ) : p.now?.kind === 'other' ? (
         <div className="rounded-xl bg-sky-500/[0.08] px-2.5 py-2 text-[13px] font-bold ring-1 ring-sky-500/25">
@@ -156,15 +161,17 @@ function Person({ p, everyone, now, onMove, onOpen, canMove }: { p: PersonCard; 
           <Moon className="size-3.5" /> On leave today
         </p>
       ) : (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Coffee className="size-3.5" />
-          {p.state === 'idle' ? `Not on anything${p.idleSince ? ` since ${clock(p.idleSince)}` : ''} — ${p.queue.length + p.approve.length} waiting on them` : 'Nothing waiting on them'}
-          {!p.inToday && ' · no scan yet today'}
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Coffee className="mt-px size-3.5 shrink-0" />
+          <span className="min-w-0">
+            {p.state === 'idle' ? `Not on anything${p.idleSince ? ` since ${clock(p.idleSince)}` : ''} — ${p.queue.length + p.approve.length} waiting on them` : 'Nothing waiting on them'}
+            {!p.inToday && ' · no scan yet today'}
+          </span>
         </p>
       )}
 
       {p.queue.length > 0 && (
-        <div className="grid gap-1">
+        <div className="grid grid-cols-1 gap-1">
           <span className="flex items-center gap-1 text-[10.5px] font-extrabold tracking-wider text-muted-foreground uppercase">
             <Inbox className="size-3" /> To do · {p.queue.length}
           </span>
@@ -175,7 +182,7 @@ function Person({ p, everyone, now, onMove, onOpen, canMove }: { p: PersonCard; 
         </div>
       )}
       {p.approve.length > 0 && (
-        <div className="grid gap-1">
+        <div className="grid grid-cols-1 gap-1">
           <span className="flex items-center gap-1 text-[10.5px] font-extrabold tracking-wider text-muted-foreground uppercase">
             <CheckCheck className="size-3" /> To approve · {p.approve.length}
           </span>
@@ -267,7 +274,7 @@ export default function LivePage() {
   return (
     <>
       <TicketNav />
-      <main className="mx-auto grid w-full max-w-[1500px] gap-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto grid grid-cols-1 w-full max-w-[1500px] gap-4 px-4 py-5 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-black tracking-tight">
@@ -298,9 +305,9 @@ export default function LivePage() {
               </div>
             </div>
             {data.unassigned.length > 0 && (
-              <section className="grid gap-1.5 rounded-2xl border border-amber-300 bg-amber-50/60 p-3">
+              <section className="grid grid-cols-1 gap-1.5 rounded-2xl border border-amber-300 bg-amber-50/60 p-3">
                 <h2 className="text-sm font-extrabold text-amber-900">Waiting on nobody — {data.unassigned.length} piece{data.unassigned.length === 1 ? '' : 's'} with no one named for the step</h2>
-                <ul className="grid gap-1 text-sm">
+                <ul className="grid grid-cols-1 gap-1 text-sm">
                   {data.unassigned.slice(0, 8).map((p) => (
                     <li key={p._id}>
                       <button type="button" onClick={() => setDrawer(p._id)} className="hover:underline">
@@ -314,14 +321,14 @@ export default function LivePage() {
             {!data.people && <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">Nobody is on client work yet — name people on the clients’ month plans (Clients) or place them in the Organisation chart.</p>}
             {groups.map((g) =>
               g.shown.length ? (
-                <section key={g.key} aria-label={g.label} className="grid gap-2">
+                <section key={g.key} aria-label={g.label} className="grid grid-cols-1 gap-2">
                   <h2 className="flex items-center gap-2 text-[12px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
                     {g.label} · {g.people.length}
                     <span className="font-semibold tracking-normal normal-case">
                       {g.people.filter((p) => p.state === 'working').length} working · {g.people.filter((p) => p.state === 'idle').length} idle · {g.people.filter((p) => p.state === 'free').length} free
                     </span>
                   </h2>
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3">
                     {g.shown.map((p) => (
                       <Person key={`${g.key}-${p._id}`} p={p} everyone={everyone} now={now} onMove={setMove} onOpen={setDrawer} canMove={data.canReassign} />
                     ))}

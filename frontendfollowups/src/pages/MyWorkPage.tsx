@@ -46,14 +46,16 @@ export function LiveDot() {
 function Section({ title, hint, icon: Icon, tone, pieces, section, me, onOpen, empty }: { title: string; hint?: string; icon: typeof Clock3; tone?: string; pieces: Piece[]; section: 'changes' | 'todo' | 'approve' | 'client' | 'waiting' | 'coming'; me: string | null; onOpen: (id: string) => void; empty?: string }) {
   if (!pieces.length && !empty) return null
   return (
-    <section aria-label={title} className="grid gap-1">
-      <h2 className="flex items-center gap-2 px-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
-        <Icon className={cn('size-3.5', tone)} />
-        {title} · {pieces.length}
+    <section aria-label={title} className="grid grid-cols-1 gap-1">
+      <h2 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
+        <span className="flex items-center gap-2 whitespace-nowrap">
+          <Icon className={cn('size-3.5', tone)} />
+          {title} · {pieces.length}
+        </span>
         {hint && <span className="font-semibold tracking-normal normal-case">— {hint}</span>}
       </h2>
       {pieces.length ? (
-        <div className="grid gap-0.5 rounded-2xl border border-border bg-card p-1">
+        <div className="grid grid-cols-1 gap-0.5 rounded-2xl border border-border bg-card p-1">
           {pieces.map((p) => (
             <PieceRow key={p._id} piece={p} section={section} me={me} onOpen={onOpen} />
           ))}
@@ -114,7 +116,7 @@ export default function MyWorkPage() {
   return (
     <>
       <TicketNav />
-      <main className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto grid grid-cols-1 w-full max-w-7xl gap-4 px-4 py-5 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-muted-foreground">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
@@ -138,9 +140,9 @@ export default function MyWorkPage() {
 
         {/* Doing now */}
         {running ? (
-          <section aria-label="Doing now" className="grid gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4">
+          <section aria-label="Doing now" className="grid grid-cols-1 gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="grid min-w-0 gap-1">
+              <div className="grid grid-cols-1 min-w-0 gap-1">
                 <span className="flex items-center gap-2 text-[11px] font-extrabold tracking-[0.12em] text-emerald-800 uppercase">
                   <span className="relative flex size-2">
                     <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -149,14 +151,14 @@ export default function MyWorkPage() {
                   Doing now · since {clock(running.startedAt)} · {hm(minutesSince(running.startedAt, now))}
                 </span>
                 {doing ? (
-                  <button type="button" onClick={() => setDrawer(doing._id)} className="grid gap-1 text-left">
+                  <button type="button" onClick={() => setDrawer(doing._id)} className="grid grid-cols-1 gap-1 text-left">
                     <span className="text-lg font-black">
                       {doing.clientName ? `${doing.clientName} · ` : ''}
                       {doing.isTask ? doing.title : doing.typeLabel}
                     </span>
                     <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                      <span className="font-bold text-foreground/80">{doing.isTask ? doing.step?.label || doing.stageLabel : doing.stageLabel}</span>
-                      {!doing.isTask && <StageTrail stages={doing.stages} current={doing.stageKey} />}
+                      {/* Client work: the trail shows the step it is on; a task has no trail, so it says what it is. */}
+                      {doing.isTask || !doing.stages.length ? <span className="font-bold text-foreground/80">{doing.isTask ? (doing.step?.approval ? 'To approve' : 'Task') : doing.stageLabel}</span> : <StageTrail stages={doing.stages} current={doing.stageKey} />}
                     </span>
                   </button>
                 ) : (
@@ -174,14 +176,17 @@ export default function MyWorkPage() {
           </section>
         ) : (
           data && onYou > 0 && (
-            <p className="flex items-center gap-2 rounded-2xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-              <Sparkles className="size-4 text-primary" /> Press <b className="text-foreground">Start</b> on what you pick up — the team board shows what you’re on, live.
+            <p className="flex items-start gap-2 rounded-2xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+              <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                Press <b className="text-foreground">Start</b> on what you pick up — the team board shows what you’re on, live.
+              </span>
             </p>
           )
         )}
 
         <div className="flex flex-wrap items-start gap-4">
-          <div className="grid min-w-0 flex-[999_1_520px] gap-4">
+          <div className="grid grid-cols-1 min-w-0 flex-[999_1_520px] gap-4">
             {isLoading ? (
               <Skeleton className="h-64 rounded-2xl" />
             ) : isError || !s ? (
@@ -194,13 +199,16 @@ export default function MyWorkPage() {
                 <Section title="With the client" hint="record their answer when they give it to you" icon={UsersRound} tone="text-purple-600" pieces={s.client} section="client" me={me} onOpen={setDrawer} />
                 <Section title="Sent for approval" icon={Hourglass} tone="text-amber-600" pieces={s.waiting} section="waiting" me={me} onOpen={setDrawer} />
                 {s.coming.length > 0 && (
-                  <section aria-label="Coming up" className="grid gap-1">
-                    <button type="button" onClick={() => setShowComing((v) => !v)} className="flex w-fit items-center gap-2 px-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase hover:text-foreground">
-                      <Inbox className="size-3.5" /> Coming up · {s.coming.length} <span className="font-semibold tracking-normal normal-case">— yours once the steps before are done</span>
-                      <ChevronDown className={cn('size-3.5 transition', showComing && 'rotate-180')} />
+                  <section aria-label="Coming up" className="grid grid-cols-1 gap-1">
+                    <button type="button" aria-expanded={showComing} onClick={() => setShowComing((v) => !v)} className="flex w-fit max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-left text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase hover:text-foreground">
+                      <span className="flex items-center gap-2 whitespace-nowrap">
+                        <Inbox className="size-3.5" /> Coming up · {s.coming.length}
+                        <ChevronDown className={cn('size-3.5 transition', showComing && 'rotate-180')} />
+                      </span>
+                      <span className="font-semibold tracking-normal normal-case">— yours once the steps before are done</span>
                     </button>
                     {showComing && (
-                      <div className="grid gap-0.5 rounded-2xl border border-border bg-card p-1">
+                      <div className="grid grid-cols-1 gap-0.5 rounded-2xl border border-border bg-card p-1">
                         {s.coming.map((p) => (
                           <PieceRow key={p._id} piece={p} section="coming" me={me} onOpen={setDrawer} />
                         ))}
@@ -209,19 +217,21 @@ export default function MyWorkPage() {
                   </section>
                 )}
                 {data.doneToday.length > 0 && (
-                  <section aria-label="Done today" className="grid gap-1">
+                  <section aria-label="Done today" className="grid grid-cols-1 gap-1">
                     <h2 className="flex items-center gap-2 px-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
                       <CheckCheck className="size-3.5 text-emerald-600" /> Done today · {data.doneToday.length}
                     </h2>
-                    <ul className="grid gap-0.5 rounded-2xl border border-border bg-card p-2 text-sm">
+                    <ul className="grid grid-cols-1 gap-0.5 rounded-2xl border border-border bg-card p-2 text-sm">
                       {data.doneToday.map((d, i) => (
-                        <li key={`${d.ticket}-${i}`} className="flex flex-wrap items-baseline gap-x-2 px-1 py-0.5">
-                          <span className="w-16 shrink-0 text-xs text-muted-foreground">{clock(d.at)}</span>
-                          <span className="font-semibold">
-                            {d.clientName ? `${d.clientName} · ` : ''}
-                            {d.typeLabel}
+                        <li key={`${d.ticket}-${i}`} className="grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-2 px-1 py-0.5">
+                          <span className="text-xs text-muted-foreground">{clock(d.at)}</span>
+                          <span className="min-w-0 break-words">
+                            <span className="font-semibold">
+                              {d.clientName ? `${d.clientName} · ` : ''}
+                              {d.typeLabel}
+                            </span>{' '}
+                            <span className="text-muted-foreground">{d.step}</span>
                           </span>
-                          <span className="text-muted-foreground">{d.step}</span>
                         </li>
                       ))}
                     </ul>
@@ -231,8 +241,8 @@ export default function MyWorkPage() {
             )}
           </div>
 
-          <aside aria-label="Today" className="grid min-w-0 flex-[1_1_280px] gap-3 lg:max-w-[340px]">
-            <div className="grid gap-2 rounded-2xl border border-border bg-card p-3.5">
+          <aside aria-label="Today" className="grid grid-cols-1 min-w-0 flex-[1_1_280px] gap-3 lg:max-w-[340px]">
+            <div className="grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-3.5">
               <Link to="/calendar" className="flex items-center gap-2 text-sm font-bold hover:text-primary">
                 <CalendarDays className="size-4 text-primary" />
                 <span className="flex-1">Today on your calendar</span>
@@ -240,7 +250,7 @@ export default function MyWorkPage() {
               {week.isLoading ? (
                 <Skeleton className="h-12 rounded-lg" />
               ) : agenda.length ? (
-                <ul className="grid gap-1">
+                <ul className="grid grid-cols-1 gap-1">
                   {agenda.map((a) => (
                     <li key={a.id} className="flex items-baseline gap-2 text-sm">
                       <span className="w-[4.5rem] shrink-0 text-xs font-semibold text-muted-foreground">{clockMin(a.start)}</span>
@@ -253,7 +263,7 @@ export default function MyWorkPage() {
               )}
             </div>
             {data?.me.seesBoard && (
-              <Link to="/live" className="grid gap-1 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30 hover:shadow-sm">
+              <Link to="/live" className="grid grid-cols-1 gap-1 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30 hover:shadow-sm">
                 <span className="flex items-center gap-2 text-sm font-bold">
                   <Radio className="size-4 text-emerald-600" />
                   <span className="flex-1">Live team board</span>
@@ -262,7 +272,7 @@ export default function MyWorkPage() {
               </Link>
             )}
             {(data?.toStart ?? 0) > 0 && (
-              <Link to="/progress" className="grid gap-1 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30 hover:shadow-sm">
+              <Link to="/progress" className="grid grid-cols-1 gap-1 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30 hover:shadow-sm">
                 <span className="flex items-center gap-2 text-sm font-bold">
                   <Lock className="size-4" />
                   <span className="flex-1">Not started yet</span>
@@ -271,7 +281,7 @@ export default function MyWorkPage() {
                 <span className="text-xs text-muted-foreground">This month’s pieces nobody has started — start them from a client’s progress.</span>
               </Link>
             )}
-            <div className="grid gap-1 rounded-2xl border border-border bg-card p-3">
+            <div className="grid grid-cols-1 gap-1 rounded-2xl border border-border bg-card p-3">
               <Link to="/todos" className="flex items-center gap-2 px-1 text-sm font-bold hover:text-primary">
                 <ListChecks className="size-4 text-primary" />
                 <span className="flex-1">Your to-dos</span>
@@ -285,7 +295,7 @@ export default function MyWorkPage() {
               )}
             </div>
             {pending && pending.length > 0 && (
-              <Link to="/time" className="grid gap-1 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30">
+              <Link to="/time" className="grid grid-cols-1 gap-1 rounded-2xl border border-border bg-card p-3.5 transition hover:border-primary/30">
                 <span className="flex items-center gap-2 text-sm font-bold">
                   <Clock3 className="size-4 text-amber-600" />
                   <span className="flex-1">Hours to confirm</span>

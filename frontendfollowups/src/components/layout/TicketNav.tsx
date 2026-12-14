@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Activity, BarChart3, Building2, CalendarDays, Camera, ChevronDown, Clock3, Hourglass, Home, Inbox, IndianRupee, LayoutList, ListChecks, PieChart, Plus, Search, Ticket, TrendingUp } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -72,18 +72,27 @@ export function TicketNav() {
     { to: '/tickets', label: 'All tickets (old view)', icon: Ticket, badge: 0 },
   ]
   const onReports = reports.some((r) => pathname.startsWith(r.to)) || pathname.startsWith('/calendar/items') || pathname.startsWith('/calendar/stories')
+  // On a phone or tablet the tabs sit in one row that scrolls sideways: keep the open one in view.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const nav = navRef.current
+    const el = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!nav || !el || nav.scrollWidth <= nav.clientWidth) return
+    nav.scrollLeft = el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2
+  }, [pathname])
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        {/* Below lg the logo and the buttons share the first row and the tabs get a row of their own. */}
+        <div className="contents lg:flex lg:min-w-0 lg:flex-wrap lg:items-center lg:gap-x-3 lg:gap-y-2">
           <span className="inline-flex select-none items-center gap-2 text-[15px] font-extrabold tracking-tight text-foreground" title="Task Management">
             <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
               <LayoutList className="size-4" />
             </span>
             <span className="hidden 2xl:inline">Task Management</span>
           </span>
-          <nav aria-label="Task Management" className="flex flex-wrap items-center gap-0.5">
+          <nav ref={navRef} aria-label="Task Management" className="relative order-last flex w-full flex-nowrap items-center gap-0.5 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto lg:flex-wrap lg:overflow-visible">
             <NavLink to="/my-work" className={({ isActive }) => tabClass(isActive)}>
               <Home className="size-3.5" />
               My work
