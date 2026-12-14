@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { Card, Empty, TicketChip, clock, fmtDate, fmtDay, fmtWhen } from '../bits'
 import { MeetingCard } from '../MeetingCard'
 import { PointList, rowsOf } from '../PointList'
+import { WorkBoard, istMonth } from './WorkBoard'
 
 const Loading = () => <Skeleton className="h-48 rounded-2xl" />
 
@@ -83,37 +84,31 @@ export function RequestsTab({ clientId, onRequest }: { clientId: string; onReque
   )
 }
 
-// ---- everything made, month by month --------------------------------------------------------------
+// ---- the month's work: the client board, other tasks, the old calendar ------------------------
 export function WorkTab({ clientId }: { clientId: string }) {
-  const { data, isLoading } = useWork(clientId)
+  const { data } = useWork(clientId)
+  const [month, setMonth] = useState(istMonth)
   const [old, setOld] = useState(false)
-  if (isLoading) return <Loading />
-  if (!data?.months.length && !data?.oldCalendar.length) return <Empty>Nothing made for them yet.</Empty>
+  // One-off tasks for them that month (from a MOM point, a request, or raised by hand).
+  const tasks = (data?.months.find((m) => m.key === month)?.tickets || []).filter((t) => !t.type && !t.removed)
   return (
     <div className="grid gap-4">
-      {data.months.map((m) => {
-        const done = m.tickets.filter((t) => t.status === 'completed').length
-        return (
-          <Card key={m.key} title={`${m.label} · ${done} of ${m.tickets.length} done`}>
+      <WorkBoard clientId={clientId} month={month} onMonth={setMonth}>
+        {tasks.length > 0 ? (
+          <Card title={`Other tasks for them · ${tasks.filter((t) => t.status === 'completed').length} of ${tasks.length} done`}>
             <ul className="divide-y divide-border">
-              {m.tickets.map((t) => (
-                <li key={t._id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm', t.removed && 'opacity-50')}>
-                  <span className="w-28 shrink-0 text-xs font-bold text-muted-foreground">{t.kind}</span>
+              {tasks.map((t) => (
+                <li key={t._id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                   <span className="min-w-0 flex-1 truncate font-medium">{t.title}</span>
                   {t.origin && <span className="rounded bg-primary/10 px-1.5 text-[10px] font-bold text-primary">{t.origin === 'mom' ? 'from a MOM' : 'requested'}</span>}
                   <TicketChip t={t} />
-                  {t.postedLink && (
-                    <a href={t.postedLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline">
-                      Posted <ExternalLink className="size-3" />
-                    </a>
-                  )}
                 </li>
               ))}
             </ul>
           </Card>
-        )
-      })}
-      {data.oldCalendar.length > 0 && (
+        ) : null}
+      </WorkBoard>
+      {data && data.oldCalendar.length > 0 && (
         <Card title={`From the old calendar · ${data.oldCalendar.length}`} action={<button type="button" onClick={() => setOld((v) => !v)} className="text-xs font-semibold text-primary hover:underline">{old ? 'Hide' : 'Show'}</button>}>
           {old ? (
             <ul className="divide-y divide-border">

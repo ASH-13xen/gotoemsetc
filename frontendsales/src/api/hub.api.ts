@@ -265,6 +265,7 @@ export interface Tat {
 }
 export interface WorkTicket extends TicketBrief {
   kind: string
+  type: ContentType | null
   removed: boolean
   scheduledFor: string | null
   postedLink: string | null
