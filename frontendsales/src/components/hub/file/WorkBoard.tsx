@@ -55,7 +55,7 @@ export function PercentBar({ percent, big = false, className }: { percent: numbe
 
 function TypeStages({ t }: { t: TypeTally }) {
   return (
-    <div className="grid gap-1.5 rounded-2xl border border-border bg-card p-3">
+    <div className="grid grid-cols-1 content-start gap-1.5 rounded-2xl border border-border bg-card p-3">
       <div className="flex items-baseline gap-2">
         <span className="size-2.5 rounded-full" style={{ background: TYPE_COLOR[t.key] }} />
         <span className="text-sm font-extrabold">
@@ -65,15 +65,15 @@ function TypeStages({ t }: { t: TypeTally }) {
           {t.done} posted{t.notStarted ? ` · ${t.notStarted} not started` : ''}
         </span>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,108px),1fr))] gap-1.5">
         {t.stages.map((s) => {
           const pct = s.total ? Math.round((s.done / s.total) * 100) : 0
           const left = s.total - s.done
           return (
-            <div key={s.key} className="grid gap-1 rounded-xl bg-secondary/50 px-2 py-1.5" title={`${s.label}: ${s.done} done, ${left} left`}>
-              <span className="flex items-baseline justify-between gap-1 text-[11px] font-bold">
-                <span>{s.label}</span>
-                <span className="tabular-nums">
+            <div key={s.key} className="grid min-w-0 grid-cols-1 gap-1 rounded-xl bg-secondary/50 px-2 py-1.5" title={`${s.label}: ${s.done} done, ${left} left`}>
+              <span className="flex min-w-0 items-baseline justify-between gap-1 text-[11px] font-bold">
+                <span className="min-w-0 truncate">{s.label}</span>
+                <span className="shrink-0 tabular-nums">
                   {s.done}/{s.total}
                 </span>
               </span>
@@ -89,10 +89,10 @@ function TypeStages({ t }: { t: TypeTally }) {
   )
 }
 
-function StageTrail({ stages, current }: { stages: Stage[]; current: string | null }) {
+function StageTrail({ stages, current, className }: { stages: Stage[]; current: string | null; className?: string }) {
   if (!stages.length) return null
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-1" aria-label={`Stages: ${stages.map((s) => `${s.label} ${s.done ? 'done' : 'to do'}`).join(', ')}`}>
+    <span className={cn('inline-flex min-w-0 flex-wrap items-center gap-1', className)} aria-label={`Stages: ${stages.map((s) => `${s.label} ${s.done ? 'done' : 'to do'}`).join(', ')}`}>
       {stages.map((s) => (
         <span
           key={s.key}
@@ -159,21 +159,32 @@ function GiveTo({ piece, options }: { piece: Piece; options: ClientBoard['option
 
 function PieceLine({ p, data }: { p: Piece; data: ClientBoard }) {
   return (
+    // A phone (or the narrow CMS panel) stacks it — name and due date, the stages, who has it; from lg up it is one line.
     <li className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2', p.status === 'completed' && 'opacity-70')}>
       <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.typeColor || p.color || '#9ca3af' }} />
-      <HostLink to={ticketPath(p._id)} title={`${p.code} · ${p.title} — open in Task Management`} className="w-28 shrink-0 text-sm font-extrabold hover:underline">
+      <HostLink to={ticketPath(p._id)} title={`${p.code} · ${p.title} — open in Task Management`} className="min-w-0 flex-1 text-sm font-extrabold hover:underline lg:w-28 lg:flex-none lg:shrink-0">
         {p.typeLabel}
         {p.extra && <span className="ml-1 rounded bg-amber-500/12 px-1 text-[10px] font-bold text-amber-700">extra</span>}
       </HostLink>
-      <StageTrail stages={p.stages} current={p.stageKey} />
-      <span className={cn('min-w-0 flex-1 truncate text-xs', p.working.length ? 'font-bold text-emerald-700' : p.isSentBack ? 'font-semibold text-pink-700' : 'text-muted-foreground')}>{p.statusText}</span>
-      {p.links[0] && (
-        <a href={p.links[0].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline">
-          {p.links[0].label || 'Link'} <ExternalLink className="size-3" />
-        </a>
+      {p.status === 'open' && !p.locked && !p.parkedIn && <span className={cn('order-1 text-[11px] font-semibold whitespace-nowrap lg:order-5', p.isOverdue ? 'text-red-700' : 'text-muted-foreground')}>{dueText(p)}</span>}
+      <StageTrail stages={p.stages} current={p.stageKey} className="order-2 min-w-0 basis-full pl-[22px] lg:basis-auto lg:pl-0" />
+      <span title={p.statusText} className={cn('order-3 min-w-0 basis-full pl-[22px] text-xs lg:flex-1 lg:basis-0 lg:truncate lg:pl-0', p.working.length ? 'font-bold text-emerald-700' : p.isSentBack ? 'font-semibold text-pink-700' : 'text-muted-foreground')}>
+        {p.statusText}
+      </span>
+      {(p.links[0] || data.can.reassign) && (
+        <span className="order-6 flex flex-wrap items-center gap-3 pl-[22px] lg:order-4 lg:contents lg:pl-0">
+          {p.links[0] && (
+            <a href={p.links[0].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary hover:underline lg:order-4">
+              {p.links[0].label || 'Link'} <ExternalLink className="size-3" />
+            </a>
+          )}
+          {data.can.reassign && (
+            <span className="lg:order-6">
+              <GiveTo piece={p} options={data.options} />
+            </span>
+          )}
+        </span>
       )}
-      {p.status === 'open' && !p.locked && !p.parkedIn && <span className={cn('text-[11px] font-semibold whitespace-nowrap', p.isOverdue ? 'text-red-700' : 'text-muted-foreground')}>{dueText(p)}</span>}
-      {data.can.reassign && <GiveTo piece={p} options={data.options} />}
     </li>
   )
 }
@@ -196,7 +207,7 @@ export function WorkBoard({ clientId, month, onMonth, children }: { clientId: st
   }, [data])
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <button type="button" aria-label="Month before" onClick={() => onMonth(shiftMonth(month, -1))} className="grid size-9 place-items-center rounded-lg border border-border bg-card hover:bg-secondary">
@@ -218,7 +229,7 @@ export function WorkBoard({ clientId, month, onMonth, children }: { clientId: st
         <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">{errorMessage(q.error, 'Couldn’t load the work — try again.')}</p>
       ) : (
         <>
-          <section className="grid gap-3 rounded-2xl border border-border bg-card p-4">
+          <section className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground">
@@ -244,14 +255,14 @@ export function WorkBoard({ clientId, month, onMonth, children }: { clientId: st
             )}
           </section>
           {data.types.length > 0 && (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {data.types.map((t) => (
                 <TypeStages key={t.key} t={t} />
               ))}
             </div>
           )}
           {groups.map((g) => (
-            <section key={g.key} aria-label={g.label} className="grid gap-1">
+            <section key={g.key} aria-label={g.label} className="grid grid-cols-1 gap-1">
               <h3 className="px-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
                 {g.label} · {g.pieces.length}
               </h3>
@@ -263,7 +274,7 @@ export function WorkBoard({ clientId, month, onMonth, children }: { clientId: st
             </section>
           ))}
           {data.carriedOver.length > 0 && (
-            <section aria-label="Still open from earlier months" className="grid gap-1">
+            <section aria-label="Still open from earlier months" className="grid grid-cols-1 gap-1">
               <h3 className="px-1 text-[11px] font-extrabold tracking-[0.12em] text-orange-700 uppercase">Still open from earlier months · {data.carriedOver.length}</h3>
               <ul className="divide-y divide-border rounded-2xl border border-orange-200 bg-card">
                 {data.carriedOver.map((p) => (
