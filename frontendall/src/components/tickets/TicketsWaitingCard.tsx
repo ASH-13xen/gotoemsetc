@@ -1,105 +1,108 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, CalendarDays, Ticket } from 'lucide-react'
+import { ListTodo, Lock } from 'lucide-react'
 import { apiClient } from '@/api/client'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DashboardCard, DashboardCardEmpty } from '@/components/dashboard/DashboardCard'
 import { cn } from '@/lib/utils'
 
-// "Tickets waiting on you" — the dashboard's glance at Task Management. The
-// colours are the tickets' own, from the server.
+// "Work waiting on you" — the dashboard's glance at Task Management's My work
+// (backend GET /board/me): changes asked, what is yours to do, what you
+// approve, what you hear back from the client. Start and Done are on My work.
 
-interface WaitingTicket {
+interface Piece {
   _id: string
-  code: string
   title: string
-  color: string
+  clientName: string
+  typeLabel: string
+  isTask: boolean
   stageLabel: string
-  nextStepLabel: string | null
+  step: { label: string } | null
   dueAt: string
   isOverdue: boolean
-  isSentBack: boolean
-  raisedBy: { name: string | null }
+  color: string
+  typeColor: string | null
+  working: { _id: string }[]
+}
+type Section = 'changes' | 'doing' | 'todo' | 'approve' | 'client' | 'waiting' | 'coming'
+interface MyWork {
+  sections: Record<Section, Piece[]>
+  timer: { running: { ticket: { title: string; clientName: string } | null; otherLabel: string | null; minutes: number } | null }
+  toStart: number
+  me: { manages: boolean }
 }
 
-interface Summary {
-  waitingCount: number
-  overdueCount: number
-  raisedOpen: number
-  unreviewed: number
-  calendarWaiting: number
-  waiting: WaitingTicket[]
+const TAG: Partial<Record<Section, { label: string; cls: string }>> = {
+  changes: { label: 'Changes asked', cls: 'bg-pink-500/12 text-pink-700' },
+  doing: { label: 'Doing now', cls: 'bg-emerald-500/12 text-emerald-700' },
+  todo: { label: 'To do', cls: 'bg-primary/10 text-primary' },
+  approve: { label: 'To approve', cls: 'bg-amber-500/14 text-amber-800' },
+  client: { label: 'Client’s word', cls: 'bg-sky-500/12 text-sky-700' },
 }
-
-function inkOn(hex: string) {
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#111827'
-  const n = parseInt(hex.slice(1), 16)
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
-  return lum > 0.6 ? '#111827' : '#ffffff'
-}
+const ORDER: Section[] = ['doing', 'changes', 'todo', 'approve', 'client']
 
 export function TicketsWaitingCard() {
   const { data, isLoading } = useQuery({
-    queryKey: ['tickets', 'summary'],
-    queryFn: async () => (await apiClient.get<Summary>('/tickets/summary')).data,
+    queryKey: ['board', 'me'],
+    queryFn: async () => (await apiClient.get<MyWork>('/board/me')).data,
     refetchInterval: 60_000,
   })
-  const total = (data?.waitingCount ?? 0) + (data?.calendarWaiting ?? 0)
+  const rows = data ? ORDER.flatMap((s) => (data.sections[s] || []).map((p) => ({ s, p }))) : []
+  // Everything on you, what you are doing included — the same count as My work and its menu badge.
+  const total = rows.length
+  const shown = rows.slice(0, 5)
 
   return (
     <DashboardCard
-      icon={<Ticket className="size-4" />}
-      title={total ? `Tickets waiting on you (${total})` : 'Tickets waiting on you'}
-      viewAllHref="/tasks/tickets"
-      viewAllLabel="Open tickets"
+      icon={<ListTodo className="size-4" />}
+      title={total ? `Work waiting on you (${total})` : 'Work waiting on you'}
+      viewAllHref="/tasks/my-work"
+      viewAllLabel="Open My work"
     >
       {isLoading ? (
         <div className="grid gap-2">
           <Skeleton className="h-14 w-full rounded-xl" />
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
-      ) : !data || total === 0 ? (
-        <DashboardCardEmpty icon={<Ticket className="size-4" />} message="Nothing is waiting on you." />
+      ) : !data || rows.length === 0 ? (
+        <div className="grid gap-2">
+          <DashboardCardEmpty icon={<ListTodo className="size-4" />} message="Nothing is waiting on you." />
+          {data && data.me.manages && data.toStart > 0 && <ToStart n={data.toStart} />}
+        </div>
       ) : (
         <div className="grid gap-2">
-          {data.waiting.map((t) => (
+          {shown.map(({ s, p }) => (
             <Link
-              key={t._id}
-              to={`/tasks/tickets/${t._id}`}
+              key={`${s}-${p._id}`}
+              to="/tasks/my-work"
               className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-secondary/30 p-3 pl-4 transition-colors hover:bg-secondary/60"
             >
-              <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: t.color }} />
+              <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: p.typeColor || p.color }} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-foreground">{t.title}</p>
+                <p className="truncate text-sm font-semibold text-foreground">{p.isTask ? p.title : `${p.clientName} · ${p.typeLabel}`}</p>
                 <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span className="font-mono font-bold text-foreground/70">{t.code}</span>
-                  <span className="rounded-full px-1.5 py-px text-[10px] font-bold" style={{ background: t.color, color: inkOn(t.color) }}>
-                    {t.isSentBack ? 'Sent back' : t.stageLabel}
-                  </span>
-                  {t.nextStepLabel && (
-                    <span className="inline-flex items-center gap-0.5">
-                      <ArrowRight className="size-3" />
-                      {t.nextStepLabel}
-                    </span>
-                  )}
+                  <span className={cn('rounded-full px-1.5 py-px text-[10px] font-bold', TAG[s]?.cls)}>{TAG[s]?.label}</span>
+                  <span className="truncate">{p.isTask ? p.step?.label || p.stageLabel : p.stageLabel}</span>
                 </p>
               </div>
-              <span className={cn('shrink-0 text-xs font-bold', t.isOverdue ? 'text-slate-600' : 'text-primary')}>
-                {t.isOverdue ? 'Overdue' : new Date(t.dueAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+              <span className={cn('shrink-0 text-xs font-bold', p.isOverdue ? 'text-red-700' : 'text-primary')}>
+                {p.isOverdue ? 'Late' : new Date(p.dueAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}
               </span>
             </Link>
           ))}
-          {data.waitingCount > data.waiting.length && (
-            <p className="text-xs text-muted-foreground">+{data.waitingCount - data.waiting.length} more</p>
-          )}
-          {data.calendarWaiting > 0 && (
-            <Link to="/tasks/tickets" className="flex items-center gap-2 rounded-xl bg-secondary/30 p-3 text-xs font-semibold text-foreground hover:bg-secondary/60">
-              <CalendarDays className="size-4 text-muted-foreground" />
-              {data.calendarWaiting} from the content calendar
-            </Link>
-          )}
+          {rows.length > shown.length && <p className="text-xs text-muted-foreground">+{rows.length - shown.length} more on My work</p>}
+          {data.me.manages && data.toStart > 0 && <ToStart n={data.toStart} />}
         </div>
       )}
     </DashboardCard>
+  )
+}
+
+function ToStart({ n }: { n: number }) {
+  return (
+    <Link to="/tasks/progress" className="flex items-center gap-2 rounded-xl bg-secondary/30 p-3 text-xs font-semibold text-foreground hover:bg-secondary/60">
+      <Lock className="size-4 text-muted-foreground" />
+      {n} piece{n === 1 ? '' : 's'} of this month’s plans not started yet
+    </Link>
   )
 }
