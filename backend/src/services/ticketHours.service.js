@@ -60,13 +60,16 @@ function checkMinutes(minutes, est, reason) {
 
 // Before a step is completed: work out the hours, and refuse a change with
 // no reason before anything moves.
-async function beforeMove(user, ticket, step, ctx, chart, { minutes, reason } = {}) {
+// `auto` (My work's Done — board.service.js): the estimate — the timer's
+// figure when it ran — is taken as confirmed without asking; it can still be
+// corrected in Time.
+async function beforeMove(user, ticket, step, ctx, chart, { minutes, reason, auto = false } = {}) {
   const entries = [];
   // No hours for the client's steps — sending it, and their word on it.
   if (!step?.actor || step.client) return { entries };
   if (ctx.natural && user.employeeLink) {
     const est = await estimate(user.employeeLink, ticket, step, chart);
-    const { confirmed, changed } = checkMinutes(minutes, est.minutes, reason);
+    const { confirmed, changed } = auto ? { confirmed: est.minutes, changed: false } : checkMinutes(minutes, est.minutes, reason);
     entries.push({ employee: idOf(user.employeeLink), user: user.id, estimate: est.minutes, confirmed, changed, reason: String(reason || '').trim() || undefined, since: est.since, pending: confirmed === null });
   } else {
     // Done for them: each person it waited on by name confirms their own later.

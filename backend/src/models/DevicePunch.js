@@ -14,4 +14,7 @@ const devicePunchSchema = new Schema(
   { timestamps: true }
 );
 
+// Screens showing work as it happens are told when this changes (utils/liveBus.js).
+require('../utils/liveBus').watch(devicePunchSchema, 'scan');
+
 module.exports = model('DevicePunch', devicePunchSchema);

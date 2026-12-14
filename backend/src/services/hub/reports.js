@@ -152,7 +152,7 @@ async function work(user, clientId) {
 
 async function shoots(user, clientId) {
   const { client: c } = await access.client(user, clientId);
-  const reels = await Ticket.find({ client: c._id, pipeline: 'reel_v2' }).select('number title').lean();
+  const reels = await Ticket.find({ client: c._id, pipeline: { $in: ['reel_v2', 'reel_v3'] } }).select('number title').lean();
   const byId = new Map(reels.map((t) => [idOf(t._id), t]));
   const list = await ShootSession.find({ 'reels.ticket': { $in: reels.map((t) => t._id) } }).sort({ day: -1, startMin: -1 }).lean();
   const people = await employees(list.flatMap((s) => s.people || []));

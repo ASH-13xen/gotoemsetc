@@ -38,4 +38,7 @@ const shootSessionSchema = new Schema(
   { timestamps: true }
 );
 
+// Screens showing work as it happens are told when this changes (utils/liveBus.js).
+require('../utils/liveBus').watch(shootSessionSchema, 'shoot');
+
 module.exports = model('ShootSession', shootSessionSchema);

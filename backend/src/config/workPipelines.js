@@ -68,31 +68,54 @@ const CALENDAR_STEPS = [
   { key: 'uploaded', label: 'Uploaded', actor: as('smm'), color: COLOR.uploaded, needsLink: true, terminal: true },
 ];
 
+// A reel after its plan of action: the shoot, the edit, the approvals, the
+// client's and posting — the same on both reel tables.
+const REEL_AFTER_POA = [
+  // Both reached through a shoot (services/shootSession.service.js), or one
+  // reel at a time by its videographer on My work (services/board.service.js).
+  { key: 'shoot_planned', label: 'Shoot planned', actor: as('shooter'), color: COLOR.shoot, viaShoot: true },
+  { key: 'shot', label: 'Shot', actor: as('shooter'), color: COLOR.shoot, viaShoot: true },
+  { key: 'data_transferred', label: 'Data transferred', actor: as('shooter'), color: COLOR.dataTransfer, needsLink: true, lineupAfter: 'editing' },
+  { key: 'edited', label: 'Edited', actor: as('editor'), color: COLOR.workDone },
+  { key: 'cm_approved', label: 'Approved by Content Manager', actor: as('contentManager'), color: COLOR.cmApproved, approval: true },
+  { key: 'lead_approved', label: 'Approved by TL/CEO', actor: TL_CEO, color: COLOR.leadApproved, approval: true },
+  ...CLIENT_STEPS,
+  ...CALENDAR_STEPS,
+];
+const REEL_PHASES_AFTER_POA = [
+  { key: 'shoot', label: 'Shoot', from: 'shoot_planned', to: 'data_transferred' },
+  { key: 'edit', label: 'Edit', from: 'edited', to: 'uploaded' },
+];
+
 const PIPELINES = {
+  // Reels made before 15 Dec 2026: the topic and the script each written and
+  // approved. Kept so those reels carry on exactly as they were.
   reel_v2: {
     name: 'Reel',
     typeColor: COLOR.reel,
     description: 'Plan of action, shoot, then edit — up to posting.',
-    phases: [
-      { key: 'poa', label: 'Plan of action', from: 'topic', to: 'script_approved' },
-      { key: 'shoot', label: 'Shoot', from: 'shoot_planned', to: 'data_transferred' },
-      { key: 'edit', label: 'Edit', from: 'edited', to: 'uploaded' },
-    ],
+    phases: [{ key: 'poa', label: 'Plan of action', from: 'topic', to: 'script_approved' }, ...REEL_PHASES_AFTER_POA],
     steps: [
       { key: 'created', label: 'Task created', actor: null, color: COLOR.reel },
       { key: 'topic', label: 'Topic written', actor: PLANNER, color: COLOR.workDone },
       { key: 'topic_approved', label: 'Topic approved', actor: TL_CEO, color: COLOR.leadApproved, approval: true },
       { key: 'script', label: 'Script written', actor: PLANNER, color: COLOR.workDone },
       { key: 'script_approved', label: 'Script approved', actor: TL_CEO, color: COLOR.leadApproved, approval: true, lineupAfter: 'shoot' },
-      // Both reached through a shoot (services/shootSession.service.js).
-      { key: 'shoot_planned', label: 'Shoot planned', actor: as('shooter'), color: COLOR.shoot, viaShoot: true },
-      { key: 'shot', label: 'Shot', actor: as('shooter'), color: COLOR.shoot, viaShoot: true },
-      { key: 'data_transferred', label: 'Data transferred', actor: as('shooter'), color: COLOR.dataTransfer, needsLink: true, lineupAfter: 'editing' },
-      { key: 'edited', label: 'Edited', actor: as('editor'), color: COLOR.workDone },
-      { key: 'cm_approved', label: 'Approved by Content Manager', actor: as('contentManager'), color: COLOR.cmApproved, approval: true },
-      { key: 'lead_approved', label: 'Approved by TL/CEO', actor: TL_CEO, color: COLOR.leadApproved, approval: true },
-      ...CLIENT_STEPS,
-      ...CALENDAR_STEPS,
+      ...REEL_AFTER_POA,
+    ],
+  },
+  // Reels from 15 Dec 2026 (the client's word): the plan of action — topic
+  // and script together — written once and approved once.
+  reel_v3: {
+    name: 'Reel',
+    typeColor: COLOR.reel,
+    description: 'Plan of action (topic and script, one approval), shoot, then edit — up to posting.',
+    phases: [{ key: 'poa', label: 'Plan of action', from: 'poa', to: 'poa_approved' }, ...REEL_PHASES_AFTER_POA],
+    steps: [
+      { key: 'created', label: 'Task created', actor: null, color: COLOR.reel },
+      { key: 'poa', label: 'POA written (topic and script)', actor: PLANNER, color: COLOR.workDone },
+      { key: 'poa_approved', label: 'POA approved', actor: TL_CEO, color: COLOR.leadApproved, approval: true, lineupAfter: 'shoot' },
+      ...REEL_AFTER_POA,
     ],
   },
   post_v2: {
@@ -165,4 +188,44 @@ function stepsOf(ticket) {
   return PIPELINES[ticket?.pipeline]?.steps || [];
 }
 
-module.exports = { COLOR, PIPELINES, LINEUPS, ROLE_LABEL, CLIENT_STEPS, stepsOf, isWorkPipeline: (key) => Boolean(PIPELINES[key]) };
+// What the screens count (services/board.service.js): each pipeline's steps
+// grouped into the stages the client tracks — "6 POA, 6 shoots, 6 edits, 6
+// approvals". A stage is done once its last step that the piece has is
+// reached (a daily story has no client steps, so its approval ends at the
+// TL/CEO's).
+const APPROVAL_STEPS = ['cm_approved', 'smm_approved', 'lead_approved', 'sent_to_client', 'client_approved'];
+const POSTED_STEPS = ['scheduled', 'uploaded'];
+const STAGES = {
+  reel_v2: [
+    { key: 'poa', label: 'POA', steps: ['topic', 'topic_approved', 'script', 'script_approved'] },
+    { key: 'shoot', label: 'Shoot', steps: ['shoot_planned', 'shot', 'data_transferred'] },
+    { key: 'edit', label: 'Edit', steps: ['edited'] },
+    { key: 'approval', label: 'Approval', steps: APPROVAL_STEPS },
+    { key: 'posted', label: 'Posted', steps: POSTED_STEPS },
+  ],
+  reel_v3: [
+    { key: 'poa', label: 'POA', steps: ['poa', 'poa_approved'] },
+    { key: 'shoot', label: 'Shoot', steps: ['shoot_planned', 'shot', 'data_transferred'] },
+    { key: 'edit', label: 'Edit', steps: ['edited'] },
+    { key: 'approval', label: 'Approval', steps: APPROVAL_STEPS },
+    { key: 'posted', label: 'Posted', steps: POSTED_STEPS },
+  ],
+  post_v2: [
+    { key: 'design', label: 'Design', steps: ['designed'] },
+    { key: 'approval', label: 'Approval', steps: APPROVAL_STEPS },
+    { key: 'posted', label: 'Posted', steps: POSTED_STEPS },
+  ],
+  story_v2: [
+    { key: 'design', label: 'Make', steps: ['designed'] },
+    { key: 'approval', label: 'Approval', steps: APPROVAL_STEPS },
+    { key: 'posted', label: 'Posted', steps: POSTED_STEPS },
+  ],
+};
+
+// Every reel table (the older two-approval one and the one-approval POA).
+const REEL_PIPELINES = ['reel_v2', 'reel_v3'];
+const isReel = (key) => REEL_PIPELINES.includes(key);
+// The step a reel waits at in the shoot lineup (its plan of action approved).
+const shootLineupStep = (ticket) => (stepsOf(ticket).find((s) => s.lineupAfter === 'shoot') || {}).key || 'script_approved';
+
+module.exports = { COLOR, PIPELINES, LINEUPS, ROLE_LABEL, CLIENT_STEPS, STAGES, REEL_PIPELINES, isReel, shootLineupStep, stepsOf, isWorkPipeline: (key) => Boolean(PIPELINES[key]) };

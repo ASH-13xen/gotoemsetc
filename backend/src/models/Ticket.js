@@ -178,4 +178,7 @@ ticketSchema.virtual('code').get(function code() {
 ticketSchema.set('toJSON', { virtuals: true });
 ticketSchema.set('toObject', { virtuals: true });
 
+// Screens showing work as it happens are told when this changes (utils/liveBus.js).
+require('../utils/liveBus').watch(ticketSchema, 'ticket');
+
 module.exports = model('Ticket', ticketSchema);

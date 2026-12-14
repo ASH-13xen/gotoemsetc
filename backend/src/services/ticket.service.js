@@ -833,7 +833,7 @@ async function clientLink(clientId, pipeline, dueAt) {
   const client = await TaskClient.findOne({ _id: clientId, isDeleted: { $ne: true } }).select('name').lean();
   if (!client) throw ApiError.badRequest('That client is not on the list of clients');
   const out = { client: client._id, clientName: client.name, deliverable: null };
-  const type = cw.CONTENT_TYPES.find((t) => t.pipeline === pipeline && t.key !== 'festiveStories');
+  const type = cw.CONTENT_TYPES.find((t) => (t.pipeline === pipeline || (wp.isReel(t.pipeline) && wp.isReel(pipeline))) && t.key !== 'festiveStories');
   if (!type) return out;
   const month = cw.currentMonthKey(new Date(dueAt));
   const cm = await ClientMonth.findOne({ client: client._id, month }).select('_id month').lean();
@@ -884,7 +884,7 @@ async function raise(user, input, { repeatId = null, repeatLabel = null, system 
       const designer = a.designer || org.roleHolders(chart, team._id, org.TEAM_ROLE.GRAPHIC_DESIGNER)[0] || smm;
       assignments = { designer, smm, contentManager };
       raisedFor = designer;
-    } else if (pipeline === P.REEL2) {
+    } else if (wp.isReel(pipeline)) {
       if (!a.shooter || !a.editor) throw ApiError.badRequest('A reel needs its videographer and video editor');
       if (!contentManager) throw ApiError.badRequest(`${team.title} has no Content Manager — choose one`);
       assignments = { shooter: a.shooter, editor: a.editor, contentManager, smm };
@@ -938,7 +938,7 @@ async function raise(user, input, { repeatId = null, repeatLabel = null, system 
     raisedFor = customSteps[0].assignee;
   }
   if (!raisedFor) throw ApiError.badRequest('Choose who this ticket is for');
-  const link = !extra && input.client && [P.REEL2, P.POST2, P.STORY2].includes(pipeline) ? await clientLink(input.client, pipeline, input.dueAt) : null;
+  const link = !extra && input.client && [P.REEL2, P.REEL3, P.POST2, P.STORY2].includes(pipeline) ? await clientLink(input.client, pipeline, input.dueAt) : null;
   const linked = extra || (link ? { client: link.client, ...(link.deliverable ? { deliverable: link.deliverable } : {}) } : null);
   const quadrant = input.quadrant || null;
 
@@ -1093,7 +1093,7 @@ async function noteParked(moved, user) {
 
 // `viaShoot`: the shoot service completing a shoot step. `hours`: what the
 // person confirmed for their step (ticketHours.service.js).
-async function advance(user, id, { note, date, link, minutes, reason } = {}, { viaShoot = false, actingAs = null } = {}) {
+async function advance(user, id, { note, date, link, minutes, reason } = {}, { viaShoot = false, actingAs = null, autoHours = false } = {}) {
   const chart = await org.loadChart();
   const ticket = await loadOr404(id);
   const ctx = await actingContext(user, ticket, chart);
@@ -1108,7 +1108,7 @@ async function advance(user, id, { note, date, link, minutes, reason } = {}, { v
   const restart = Boolean(ticket.isSentBack);
   const fromColor = pipe.colorFor(ticket, now);
   const hours = require('./ticketHours.service');
-  const held = await hours.beforeMove(user, ticket, step, ctx, chart, { minutes, reason });
+  const held = await hours.beforeMove(user, ticket, step, ctx, chart, { minutes, reason, auto: autoHours });
   let moved = await applyMove(ticket, { stage: step.key, isSentBack: false, ...arrival(ticket, step, { when }) });
   if (step.needsLink) {
     await Ticket.updateOne({ _id: moved._id }, { $push: { links: { url: String(link).trim(), label: pipe.stepLabel(moved, step.key), addedBy: user.id, at: now } } });
@@ -1305,7 +1305,15 @@ async function start(user, id, { dueAt, note } = {}, { chart: givenChart = null,
   if (!managesTicket(user, ticket, chart)) throw ApiError.forbidden('Only the team’s Content Manager, the Team Lead, the CEO or admin start work on it');
   const due = checkDue(dueAt);
   const now = new Date();
-  await Ticket.updateOne({ _id: ticket._id, locked: true }, { $set: { locked: false, dueAt: due, overdueAt: null, 'metrics.lastMovedAt': now } });
+  // A reel made on the older table (topic and script each approved) that
+  // nobody has started yet goes on with one plan-of-action approval, as every
+  // reel does from 15 Dec 2026. It is still at its first step, which both
+  // tables share, so nothing it has done is lost.
+  const oneApproval = ticket.pipeline === P.REEL2 && ticket.stage === 'created';
+  await Ticket.updateOne(
+    { _id: ticket._id, locked: true },
+    { $set: { locked: false, dueAt: due, overdueAt: null, 'metrics.lastMovedAt': now, ...(oneApproval ? { pipeline: P.REEL3 } : {}) } }
+  );
   const started = await Ticket.findById(ticket._id);
   await record(started, EV.STARTED, user, {
     actingAs: postLabel(user, chart),
@@ -1313,7 +1321,10 @@ async function start(user, id, { dueAt, note } = {}, { chart: givenChart = null,
     toLabel: pipe.stepLabel(started, started.stage),
     toColor: pipe.colorFor(started, now),
     note: note?.trim() || '',
-    changes: [{ field: 'Due', from: null, to: due }],
+    changes: [
+      { field: 'Due', from: null, to: due },
+      ...(oneApproval ? [{ field: 'Plan of action', from: 'Topic and script approved separately', to: 'Topic and script together, one approval' }] : []),
+    ],
   });
   if (!quiet) {
     await notifyWaiting(started, chart, user.id, NT.TICKET_YOUR_STEP, `Ticket ${codeOf(started.number)} has started`, `"${started.title}" — ${pipe.stepLabel(started, pipe.nextStep(started)?.key)} is your step, due ${due.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}.`).catch(() => {});
@@ -1585,6 +1596,7 @@ async function reassign(user, id, { field, stepKey, employeeId, note }) {
 const WORK_FIELDS = {
   general: ['raisedFor', 'approver'],
   reel_v2: ['contentManager', 'shooter', 'editor', 'smm'],
+  reel_v3: ['contentManager', 'shooter', 'editor', 'smm'],
   post_v2: ['designer', 'smm', 'contentManager'],
   story_v2: ['smm', 'contentManager'],
 };
@@ -1624,7 +1636,7 @@ async function reassignWork(user, ticket, chart, { field, employeeId, note }) {
     set = { [`assignments.${field}`]: employeeId };
     if (field === 'smm') set.smm = employeeId;
     // Who the ticket is "for" follows its first doer.
-    const firstDoer = { reel_v2: 'contentManager', post_v2: 'designer', story_v2: 'smm' }[ticket.pipeline];
+    const firstDoer = { reel_v2: 'contentManager', reel_v3: 'contentManager', post_v2: 'designer', story_v2: 'smm' }[ticket.pipeline];
     if (field === firstDoer) set.raisedFor = employeeId;
   }
   if (idOf(from) === idOf(employeeId)) return toView(user, ticket, chart);
@@ -1888,4 +1900,6 @@ module.exports = {
   moveByShoot,
   parkedNow,
   managesTicket,
+  // for My work and the live board (board.service.js)
+  setParked,
 };

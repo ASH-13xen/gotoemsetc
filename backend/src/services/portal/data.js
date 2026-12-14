@@ -195,7 +195,7 @@ async function work(portal) {
 
 async function shoots(portal) {
   const c = await clientOf(portal);
-  const reels = await Ticket.find({ client: c._id, pipeline: 'reel_v2' }).select('_id deliverable').lean();
+  const reels = await Ticket.find({ client: c._id, pipeline: { $in: ['reel_v2', 'reel_v3'] } }).select('_id deliverable').lean();
   const mine = new Set(reels.map((r) => idOf(r._id)));
   const list = await ShootSession.find({ 'reels.ticket': { $in: reels.map((r) => r._id) }, status: { $ne: 'cancelled' } }).sort({ day: -1 }).lean();
   return {

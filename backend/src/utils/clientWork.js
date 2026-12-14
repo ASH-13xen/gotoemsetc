@@ -9,7 +9,7 @@ const { istInstant, istParts, istDaysInMonth } = require('./istDate');
 // pipeline it follows (config/workPipelines.js). A festive story follows the
 // story's steps.
 const CONTENT_TYPES = [
-  { key: 'reels', label: 'Reel', plural: 'Reels', pipeline: 'reel_v2' },
+  { key: 'reels', label: 'Reel', plural: 'Reels', pipeline: 'reel_v3' },
   { key: 'posts', label: 'Post', plural: 'Posts', pipeline: 'post_v2' },
   { key: 'stories', label: 'Story', plural: 'Stories', pipeline: 'story_v2' },
   { key: 'festiveStories', label: 'Festive story', plural: 'Festive stories', pipeline: 'story_v2' },

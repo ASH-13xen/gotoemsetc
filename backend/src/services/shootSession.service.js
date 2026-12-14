@@ -7,6 +7,7 @@ const Employee = require('../models/Employee');
 const User = require('../models/User');
 const org = require('./orgHierarchy.service');
 const pipe = require('../utils/ticketPipeline');
+const wp = require('../config/workPipelines');
 const { istInstant } = require('../utils/istDate');
 const { TICKET_STATUS, TICKET_EVENT: EV, WEEKLY_EVENT_CATEGORY } = require('../config/constants');
 
@@ -117,7 +118,7 @@ async function create(user, { day, startMin, endMin, location, note, people = []
   if (tickets.length !== ticketIds.length) throw ApiError.badRequest('Some of those reels were not found');
   const tsvc = ticketService();
   for (const t of tickets) {
-    if (t.pipeline !== 'reel_v2') throw ApiError.badRequest(`${t.title} isn't a reel`);
+    if (!wp.isReel(t.pipeline)) throw ApiError.badRequest(`${t.title} isn't a reel`);
     if (t.status !== TICKET_STATUS.OPEN || tsvc.parkedNow(t) !== 'shoot') throw ApiError.badRequest(`${t.title} isn't waiting in the shoot lineup`);
   }
   if (!mayRun(user, tickets, chart)) throw ApiError.forbidden('Only the reels’ Content Manager or videographer, the Team Lead, the CEO or admin plan a shoot');
@@ -171,10 +172,17 @@ async function complete(user, id, { shot = [], notShot = [], hours = [], weights
   const chart = await org.loadChart();
   const tickets = await Ticket.find({ _id: { $in: s.reels.map((r) => r.ticket) } });
   if (!mayRun(user, tickets, chart) && !s.people.map(idOf).includes(idOf(user.employeeLink))) throw ApiError.forbidden('Only the people on the shoot or its managers close it');
-  const shotIds = new Set(shot.map(idOf));
+  // A reel its videographer already marked shot on its own (My work) — or
+  // one that has moved on some other way — is no longer this shoot's to move.
+  const handled = new Set(s.reels.filter((r) => {
+    const t = tickets.find((x) => idOf(x._id) === idOf(r.ticket));
+    return !t || t.status !== TICKET_STATUS.OPEN || t.stage !== 'shoot_planned' || r.status === 'shot';
+  }).map((r) => idOf(r.ticket)));
+  const shotIds = new Set(shot.map(idOf).filter((k) => !handled.has(k)));
   const notShotMap = new Map(notShot.map((n) => [idOf(n.ticket), String(n.reason || '').trim()]));
   for (const r of s.reels) {
     const k = idOf(r.ticket);
+    if (handled.has(k)) continue;
     if (!shotIds.has(k) && !notShotMap.get(k)) throw ApiError.badRequest('For each reel, say it was shot or why it wasn’t');
     if (weights[k] !== undefined) {
       const w = Number(weights[k]);
@@ -196,7 +204,7 @@ async function complete(user, id, { shot = [], notShot = [], hours = [], weights
   const totalWeight = shotReels.reduce((t, r) => t + r.weight, 0) || shotReels.length;
   for (const r of s.reels) {
     const t = tickets.find((x) => idOf(x._id) === idOf(r.ticket));
-    if (!t) continue;
+    if (!t || handled.has(idOf(r.ticket))) continue;
     if (shotIds.has(idOf(r.ticket))) {
       r.status = 'shot';
       // eslint-disable-next-line no-await-in-loop
@@ -205,7 +213,7 @@ async function complete(user, id, { shot = [], notShot = [], hours = [], weights
       r.status = 'not_shot';
       r.reason = notShotMap.get(idOf(r.ticket));
       // eslint-disable-next-line no-await-in-loop
-      await tsvc.moveByShoot(user, t, { toStage: 'script_approved', parkedIn: 'shoot', parkedUntil: null, note: `Not shot on ${fmtDay(s.day)}: ${r.reason} — back in the shoot lineup`, meta: { shoot: idOf(s._id) } });
+      await tsvc.moveByShoot(user, t, { toStage: wp.shootLineupStep(t), parkedIn: 'shoot', parkedUntil: null, note: `Not shot on ${fmtDay(s.day)}: ${r.reason} — back in the shoot lineup`, meta: { shoot: idOf(s._id) } });
     }
   }
   // The shoot's hours, shared across the reels shot.
@@ -253,7 +261,7 @@ async function cancel(user, id, { reason } = {}) {
   for (const t of tickets) {
     if (t.status !== TICKET_STATUS.OPEN || t.stage !== 'shoot_planned') continue;
     // eslint-disable-next-line no-await-in-loop
-    await ticketService().moveByShoot(user, t, { toStage: 'script_approved', parkedIn: 'shoot', parkedUntil: null, note: `Shoot on ${fmtDay(s.day)} cancelled: ${reason.trim()} — back in the shoot lineup` });
+    await ticketService().moveByShoot(user, t, { toStage: wp.shootLineupStep(t), parkedIn: 'shoot', parkedUntil: null, note: `Shoot on ${fmtDay(s.day)} cancelled: ${reason.trim()} — back in the shoot lineup` });
   }
   s.reels.forEach((r) => {
     if (r.status === 'planned') r.status = 'removed';
@@ -284,4 +292,30 @@ async function cancel(user, id, { reason } = {}) {
   return shape(s, user);
 }
 
-module.exports = { create, list, complete, cancel, get: async (user, id) => shape(await load(id), user) };
+// One reel shot on its own by its videographer (My work —
+// services/board.service.js): the planned shoot it is on, if any, marks it
+// shot; once every reel on that shoot is shot or has moved on, the shoot is
+// done (its hours are each reel's own, from the timer).
+async function reelShotAlone(user, ticketId) {
+  const sessions = await ShootSession.find({ status: 'planned', 'reels.ticket': ticketId });
+  for (const s of sessions) {
+    const r = s.reels.find((x) => idOf(x.ticket) === idOf(ticketId));
+    if (r && r.status === 'planned') r.status = 'shot';
+    // eslint-disable-next-line no-await-in-loop
+    const tickets = await Ticket.find({ _id: { $in: s.reels.map((x) => x.ticket) } }).select('stage status').lean();
+    const open = s.reels.filter((x) => {
+      if (x.status !== 'planned') return false;
+      const t = tickets.find((y) => idOf(y._id) === idOf(x.ticket));
+      return t && t.status === TICKET_STATUS.OPEN && t.stage === 'shoot_planned';
+    });
+    if (!open.length) {
+      s.status = 'done';
+      s.doneAt = new Date();
+      s.doneBy = user?.id || null;
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await s.save();
+  }
+}
+
+module.exports = { create, list, complete, cancel, reelShotAlone, get: async (user, id) => shape(await load(id), user) };

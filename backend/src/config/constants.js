@@ -838,7 +838,7 @@ module.exports = {
   // ---------------------------------------------------------------------
   // General, Reel, Post and Story are the work pipelines (config/workPipelines.js);
   // Simple and the older Story/Post/Reel only show tickets already made on them.
-  TICKET_PIPELINE: { SIMPLE: 'simple', STORY: 'story', POST: 'post', REEL: 'reel', CUSTOM: 'custom', GENERAL: 'general', REEL2: 'reel_v2', POST2: 'post_v2', STORY2: 'story_v2' },
+  TICKET_PIPELINE: { SIMPLE: 'simple', STORY: 'story', POST: 'post', REEL: 'reel', CUSTOM: 'custom', GENERAL: 'general', REEL2: 'reel_v2', POST2: 'post_v2', STORY2: 'story_v2', REEL3: 'reel_v3' },
   TICKET_PRIORITY: { LOW: 'low', NORMAL: 'normal', HIGH: 'high', URGENT: 'urgent' },
   // The Eisenhower matrix — important × urgent — chosen by hand when a ticket
   // is raised or edited. Kept beside `priority`, which is still written to

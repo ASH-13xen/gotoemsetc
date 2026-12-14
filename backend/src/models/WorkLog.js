@@ -66,4 +66,7 @@ workLogSchema.index({ startedAt: 1 });
 // At most one running timer per person.
 workLogSchema.index({ employee: 1 }, { unique: true, partialFilterExpression: { endedAt: null, deleted: false } });
 
+// Screens showing work as it happens are told when this changes (utils/liveBus.js).
+require('../utils/liveBus').watch(workLogSchema, 'timer');
+
 module.exports = model('WorkLog', workLogSchema);
