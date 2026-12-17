@@ -117,6 +117,8 @@ router.use('/client-work', clientWorkRoutes);
 router.use('/todos', require('./todo.routes'));
 // Work as the client tracks it — My work, the live team board, client progress (board.routes.js).
 router.use('/board', require('./board.routes'));
+// The task calendar — each person's days, their tasks in order, the buffer (planner.routes.js).
+router.use('/planner', require('./planner.routes'));
 // The CMS — client files, meetings and MOMs, client requests, TAT (hub.routes.js).
 router.use('/hub', require('./hub.routes'));
 // The Action centre's per-person "Acknowledge" (frontendall ActionCentre.tsx).

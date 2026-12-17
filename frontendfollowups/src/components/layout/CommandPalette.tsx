@@ -26,6 +26,7 @@ const PAGES: { label: string; to: string; words: string }[] = [
   { label: 'Clients — month plans', to: '/clients', words: 'plan month start counts' },
   { label: 'All tickets (old view)', to: '/tickets', words: 'board list tickets' },
   { label: 'Shoots', to: '/shoots', words: 'shoot lineup' },
+  { label: 'Calendar — tasks', to: '/calendar?view=tasks', words: 'task calendar plan days buffer order' },
   { label: 'Calendar — week', to: '/calendar?view=week', words: 'meetings weekly' },
   { label: 'Calendar — month', to: '/calendar?view=month', words: 'due dates task calendar' },
   { label: 'To-do lists', to: '/todos', words: 'todo tasks list' },

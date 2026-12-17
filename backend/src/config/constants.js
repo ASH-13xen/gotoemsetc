@@ -210,6 +210,10 @@ module.exports = {
     TODO_TO_VERIFY: 'todo_to_verify',
     TODO_VERIFIED: 'todo_verified',
     TODO_SENT_BACK: 'todo_sent_back',
+    // The task calendar (services/planner.service.js): a manager put or moved a
+    // task on your day, a task you planned for later is ready now, or a linked
+    // step moved so yours had to follow — in-app only.
+    PLAN_CHANGED: 'plan_changed',
     // The CMS (services/hub): the weekly list of the oldest open MOM points and requests.
     HUB_OPEN_DIGEST: 'hub_open_digest',
     // Something a client did in their portal: agreed to a MOM (or not), ticked off a point.

@@ -52,7 +52,7 @@ function Axis({ hours, className }: { hours: Hour[]; className?: string }) {
 }
 
 // One line per person from lg up (the columns line up with the header); a card below that.
-const COLS = 'lg:grid-cols-[11rem_8rem_minmax(0,1fr)_4.5rem_4.5rem_9rem_3rem]'
+const COLS = 'lg:grid-cols-[11rem_8rem_minmax(0,1fr)_4.5rem_4.5rem_9rem_5rem]'
 
 function ReportRow({ r, report, hours }: { r: IdleRow; report: IdleReport; hours: Hour[] }) {
   const [open, setOpen] = useState(false)
@@ -104,6 +104,14 @@ function ReportRow({ r, report, hours }: { r: IdleRow; report: IdleReport; hours
               </button>
             ) : (
               <span>0</span>
+            )}
+            {r.plan && (
+              <span
+                title={`On their task calendar for the day: ${r.plan.planned} task${r.plan.planned === 1 ? '' : 's'}, ${r.plan.done} done${r.plan.left ? `, ${r.plan.left} left over` : ''}`}
+                className={cn('block text-[10.5px] whitespace-nowrap', r.plan.left && report.date < istKey(new Date()) ? 'font-semibold text-amber-700' : 'text-muted-foreground')}
+              >
+                {r.plan.done}/{r.plan.planned} planned
+              </span>
             )}
           </div>
         </div>
@@ -192,11 +200,12 @@ export default function IdleReportPage() {
                 ['In, all together', hm(data.totals.inMinutes)],
                 ['On the timer', hm(data.totals.workedMinutes)],
                 ['Idle', hm(data.totals.idleMinutes)],
-                ['Steps finished', String(data.totals.finished)],
-              ].map(([k, v]) => (
+                ['Steps finished', String(data.totals.finished), data.totals.planned ? `${data.totals.planDone} of ${data.totals.planned} planned tasks done` : ''],
+              ].map(([k, v, sub]) => (
                 <div key={k} className="rounded-2xl border border-border bg-card p-3">
                   <p className="text-xs font-semibold text-muted-foreground">{k}</p>
                   <p className="text-xl font-black">{v}</p>
+                  {sub && <p className="text-[11px] text-muted-foreground">{sub}</p>}
                 </div>
               ))}
             </div>

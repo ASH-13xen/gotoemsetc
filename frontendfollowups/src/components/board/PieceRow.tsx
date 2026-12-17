@@ -66,7 +66,7 @@ export function TypeDot({ color }: { color: string | null }) {
   return <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{ background: color || '#9ca3af' }} />
 }
 
-type Section = 'changes' | 'doing' | 'todo' | 'approve' | 'client' | 'waiting' | 'coming' | 'view'
+export type Section = 'changes' | 'doing' | 'todo' | 'approve' | 'client' | 'waiting' | 'coming' | 'view'
 
 // Link or date asked before Done, and the note for Send back.
 function AskDialog({

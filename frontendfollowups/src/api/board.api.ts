@@ -144,6 +144,8 @@ export interface IdleRow {
   worked: { from: string; to: string; label: string }[]
   idle: { from: string; to: string; minutes: number }[]
   finished: FinishedStep[]
+  /** The person's task calendar for the day: tasks on it, done, left over. */
+  plan: { planned: number; done: number; left: number } | null
   shift: { from: string; to: string }
 }
 export interface IdleReport {
@@ -152,7 +154,7 @@ export interface IdleReport {
   dayEnd: string
   lunch: { from: string; to: string }
   rows: IdleRow[]
-  totals: { inMinutes: number; workedMinutes: number; idleMinutes: number; finished: number }
+  totals: { inMinutes: number; workedMinutes: number; idleMinutes: number; finished: number; planned: number; planDone: number }
 }
 
 export interface TypeTally {

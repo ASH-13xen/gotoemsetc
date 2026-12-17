@@ -2,6 +2,7 @@ const ApiError = require('../utils/ApiError');
 const Ticket = require('../models/Ticket');
 const TicketEvent = require('../models/TicketEvent');
 const WorkLog = require('../models/WorkLog');
+const PlanItem = require('../models/PlanItem');
 const Employee = require('../models/Employee');
 const ClientMonth = require('../models/ClientMonth');
 const TaskClient = require('../models/TaskClient');
@@ -729,6 +730,14 @@ async function idle(user, { date } = {}) {
   const evTickets = new Map((await Ticket.find({ _id: { $in: evs.map((e) => e.ticket) } }).select('number title clientName deliverable pipeline').lean()).map((t) => [idOf(t._id), t]));
   const lunch = lunchOf(key);
   const endOfDay = Math.min(to.getTime(), now.getTime());
+  // The task calendar for the day: what was on it, what got done. A past day's
+  // leftovers were carried to the next day, and each carry is in the history.
+  const planItems = await PlanItem.find({
+    employee: { $in: ids },
+    $or: [{ state: 'done', doneDay: key }, ...(key === todayKey() ? [{ state: 'open', day: key }] : []), { history: { $elemMatch: { action: 'carried', from: key } } }],
+  })
+    .select('employee kind ticket step todo state doneDay')
+    .lean();
 
   const rows = team.map(({ e, roles }) => {
     const k = idOf(e._id);
@@ -779,6 +788,15 @@ async function idle(user, { date } = {}) {
       }
     }
     const longest = gaps.reduce((m, g) => (g.to - g.from > m.to - m.from ? g : m), { from: 0, to: 0 });
+    // Two logins on one person share their tasks: each task counts once.
+    const seen = new Map();
+    for (const i of planItems.filter((x) => idOf(x.employee) === k)) {
+      const tk = i.kind === 'step' ? `${idOf(i.ticket)}:${i.step}` : i.kind === 'todo' ? idOf(i.todo) : idOf(i._id);
+      const was = seen.get(tk);
+      if (!was || (i.state === 'done' && i.doneDay === key)) seen.set(tk, i);
+    }
+    const onPlan = [...seen.values()];
+    const planDone = onPlan.filter((i) => i.state === 'done' && i.doneDay === key).length;
     const finished = evs.filter((x) => idOf(x.byEmployee) === k).map((x) => {
       const t = evTickets.get(idOf(x.ticket));
       return { ticket: idOf(x.ticket), title: t?.title || '', typeLabel: t ? shownAs(t) : '', clientName: t?.clientName || '', step: x.toLabel || x.toStage, at: x.at };
@@ -803,6 +821,7 @@ async function idle(user, { date } = {}) {
       }),
       idle: gaps.map((g) => ({ from: new Date(g.from), to: new Date(g.to), minutes: Math.round((g.to - g.from) / MIN) })),
       finished,
+      plan: onPlan.length ? { planned: onPlan.length, done: planDone, left: onPlan.length - planDone } : null,
       shift: { from: new Date(shift.from), to: new Date(shift.to) },
     };
   });
@@ -818,6 +837,8 @@ async function idle(user, { date } = {}) {
       workedMinutes: rows.reduce((t, r) => t + r.workedMinutes, 0),
       idleMinutes: rows.reduce((t, r) => t + r.idleMinutes, 0),
       finished: rows.reduce((t, r) => t + r.finished.length, 0),
+      planned: rows.reduce((t, r) => t + (r.plan?.planned || 0), 0),
+      planDone: rows.reduce((t, r) => t + (r.plan?.done || 0), 0),
     },
   };
 }
@@ -931,4 +952,4 @@ async function client(user, clientId, { month } = {}) {
   };
 }
 
-module.exports = { mine, start, pause, done, sendBack, reassign, people, idle, clients, client, stagesOf, seesBoard, GROUPS };
+module.exports = { mine, start, pause, done, sendBack, reassign, people, idle, clients, client, stagesOf, seesBoard, GROUPS, shapeAll, readyNow };

@@ -31,6 +31,8 @@ async function main() {
   if (FEATURES.LEGACY_TASKS) employeeTaskFollowUpReminderJob.start();
   if (FEATURES.TASK_MANAGEMENT) ticketOverdueJob.start();
   if (FEATURES.TASK_MANAGEMENT) clientWorkJob.start();
+  // The task calendar keeps up with pieces and shoots as they change.
+  if (FEATURES.TASK_MANAGEMENT) require('./services/planner.service').startWatcher();
   cmsMonthCloseJob.start();
   if (FEATURES.CLIENT_MANAGEMENT) meetingReminderJob.start();
   if (FEATURES.CMS) {
