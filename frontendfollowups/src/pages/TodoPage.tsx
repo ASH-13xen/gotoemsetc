@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Archive, ArrowDown, ArrowUp, ArrowUpDown, AtSign, CalendarDays, Check, CheckCheck, ChevronDown, CircleAlert, GripVertical, Grid2x2, LayoutList, List as ListIcon, Loader2, LogOut, MoreHorizontal, Plus, Share2, Ticket as TicketIcon, Trash2, UserRound, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, ArrowUpDown, AtSign, CalendarDays, Check, CheckCheck, ChevronDown, CircleAlert, GripVertical, Grid2x2, LayoutList, List as ListIcon, Loader2, LogOut, MoreHorizontal, Plus, Share2, StickyNote, Ticket as TicketIcon, Trash2, UserRound, X } from 'lucide-react'
 import { TicketNav } from '@/components/layout/TicketNav'
 import { openComposer } from '@/components/tickets/RaiseTicketDialog'
 import { QUADRANTS, QuadrantGlyph, QuadrantPicker, isDueSoon, quadrantLabel } from '@/components/tickets/Quadrant'
@@ -161,7 +161,7 @@ export interface RowDrag {
   onDragEnd: () => void
 }
 
-function ItemRow({ item, selected, showList, onOpen, drag }: { item: TodoItem; selected: boolean; showList: boolean; onOpen: () => void; drag?: RowDrag }) {
+function ItemRow({ item, selected, showList, onOpen, drag }: { item: TodoItem; selected: boolean; showList: boolean; onOpen: (focus?: 'notes') => void; drag?: RowDrag }) {
   const [back, setBack] = useState(false)
   const [note, setNote] = useState('')
   const tick = useTodoMutation(() => (item.state === 'open' ? tickTodo(item._id) : untickTodo(item._id)))
@@ -194,7 +194,7 @@ function ItemRow({ item, selected, showList, onOpen, drag }: { item: TodoItem; s
               .catch(fail)
           }
         />
-        <button type="button" onClick={onOpen} className="grid min-w-0 flex-1 text-left">
+        <button type="button" onClick={() => onOpen()} className="grid min-w-0 flex-1 text-left">
           <span className={cn('truncate text-[14px] font-medium', item.state === 'verified' && 'text-muted-foreground line-through decoration-muted-foreground/50')}>{item.text}</span>
           {showList && (
             <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -214,6 +214,25 @@ function ItemRow({ item, selected, showList, onOpen, drag }: { item: TodoItem; s
         {isDueSoon(item.quadrant, item.dueAt, item.state !== 'verified') && <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[10px] font-bold text-amber-800" title="In Schedule but due within two days — move it to Do first?">Due soon</span>}
         {item.dueAt && item.state !== 'verified' && <span className={cn('shrink-0 text-xs font-semibold', isLate(item) ? 'text-red-700' : isToday(item) ? 'text-foreground' : 'text-muted-foreground')}>{dueLabel(item.dueAt)}</span>}
         {item.quadrant && <QuadrantGlyph q={item.quadrant} className="text-foreground/70" />}
+        {/* It has notes: open them straight from the row (always shown — a phone can't hover). */}
+        {item.notes.trim() && (
+          <span className="group/notes relative shrink-0">
+            <button
+              type="button"
+              onClick={() => onOpen('notes')}
+              aria-label="Read notes"
+              className="flex size-7 items-center justify-center rounded-lg text-amber-700 transition-colors hover:bg-amber-500/15 focus-visible:bg-amber-500/15 focus-visible:outline-none"
+            >
+              <StickyNote className="size-4" />
+            </button>
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute right-0 bottom-full z-20 mb-1 rounded-md bg-foreground px-2 py-1 text-[11px] font-semibold whitespace-nowrap text-background opacity-0 shadow-md transition-opacity group-focus-within/notes:opacity-100 group-hover/notes:opacity-100"
+            >
+              Read notes
+            </span>
+          </span>
+        )}
       </div>
       {item.state === 'done' && (
         <div className="ml-9 flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900">
@@ -284,8 +303,19 @@ function Field({ label, icon: Icon, children }: { label: string; icon: typeof Us
 
 const inDays = (n: number) => dayKey(new Date(Date.now() + n * 86_400_000))
 
-function ItemDetails({ id, people, lists, onClose, onMove }: { id: string; people: TodoPerson[]; lists: TodoList[]; onClose: () => void; onMove?: (dir: -1 | 1) => void }) {
+function ItemDetails({ id, people, lists, onClose, onMove, notesCue = 0 }: { id: string; people: TodoPerson[]; lists: TodoList[]; onClose: () => void; onMove?: (dir: -1 | 1) => void; notesCue?: number }) {
   const { data: item, isLoading } = useTodoItem(id)
+  // Opened from a row's "Read notes": bring the notes into view and light them up for a moment.
+  const notesRef = useRef<HTMLElement>(null)
+  const [notesLit, setNotesLit] = useState(false)
+  const loaded = Boolean(item)
+  useEffect(() => {
+    if (!notesCue || !loaded) return
+    notesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setNotesLit(true)
+    const t = setTimeout(() => setNotesLit(false), 1800)
+    return () => clearTimeout(t)
+  }, [notesCue, loaded])
   const [text, setText] = useState('')
   const [notes, setNotes] = useState('')
   const [showHistory, setShowHistory] = useState(false)
@@ -489,7 +519,7 @@ function ItemDetails({ id, people, lists, onClose, onMove }: { id: string; peopl
           {editable ? <QuadrantPicker value={item.quadrant} onChange={(q) => save.mutateAsync({ quadrant: q }).catch(fail)} /> : <span className="text-sm">{quadrantLabel(item.quadrant)}</span>}
         </section>
 
-        <section className="grid gap-2">
+        <section ref={notesRef} className={cn('-m-2 grid gap-2 rounded-xl p-2 transition-colors duration-500', notesLit && 'bg-amber-500/15')}>
           <h3 className="text-xs font-bold text-muted-foreground">Notes</h3>
           {editable ? (
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== item.notes && save.mutateAsync({ notes }).catch(fail)} rows={6} placeholder="Anything to remember — links, details, who to call" className="min-h-32 bg-background text-sm leading-relaxed" />
@@ -743,6 +773,12 @@ export default function TodoPage() {
   const list = useTodoList(listId)
   const view = useTodoView(listId ? undefined : viewKey || 'today')
   const [sel, setSel] = useState<string | null>(null)
+  // Set when a row's "Read notes" opened the details — they open at the notes.
+  const [notesCue, setNotesCue] = useState(0)
+  const openItem = (id: string, focus?: 'notes') => {
+    setSel(id)
+    setNotesCue(focus === 'notes' ? Date.now() : 0)
+  }
   const [draft, setDraft] = useState('')
   const [newList, setNewList] = useState<string | null>(null)
   const [title, setTitle] = useState('')
@@ -945,7 +981,7 @@ export default function TodoPage() {
   // (lists in the order of the left-hand rail), otherwise one run.
   const listRank = new Map(ordered.map((l, i) => [l._id, i]))
   const rowsOf = (xs: TodoItem[], draggable = false) => {
-    const row = (i: TodoItem, withList: boolean) => <ItemRow key={i._id} item={i} selected={sel === i._id} showList={withList} onOpen={() => setSel(i._id)} drag={draggable ? dragFor(i) : undefined} />
+    const row = (i: TodoItem, withList: boolean) => <ItemRow key={i._id} item={i} selected={sel === i._id} showList={withList} onOpen={(focus) => openItem(i._id, focus)} drag={draggable ? dragFor(i) : undefined} />
     if (sortMode !== 'list') return xs.map((i) => row(i, showList))
     const groups = new Map<string, { title: string; color: string; items: TodoItem[] }>()
     for (const i of xs) {
@@ -1227,7 +1263,7 @@ export default function TodoPage() {
                 )}
               </div>
             ) : layout === 'matrix' ? (
-              <TodoMatrix items={items} onOpen={setSel} />
+              <TodoMatrix items={items} onOpen={(id) => openItem(id)} />
             ) : (
               <div className="grid gap-3">
                 <Section title="To do" count={open.length}>
@@ -1262,7 +1298,7 @@ export default function TodoPage() {
         <SheetContent showCloseButton={false} className="max-w-[520px] sm:w-[520px]" onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
           <SheetTitle className="sr-only">To-do</SheetTitle>
           <SheetDescription className="sr-only">The to-do's details — change anything here.</SheetDescription>
-          {sel && <ItemDetails key={sel} id={sel} people={peopleFor(sel)} lists={ordered} onClose={() => setSel(null)} onMove={current && sortMode === 'order' ? (dir) => moveBy(sel, dir) : undefined} />}
+          {sel && <ItemDetails key={sel} id={sel} notesCue={notesCue} people={peopleFor(sel)} lists={ordered} onClose={() => setSel(null)} onMove={current && sortMode === 'order' ? (dir) => moveBy(sel, dir) : undefined} />}
         </SheetContent>
       </Sheet>
     </>
