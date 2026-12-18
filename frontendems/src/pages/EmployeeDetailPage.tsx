@@ -80,6 +80,9 @@ type FormValues = {
   status: EmployeeStatus
   companyEmail: string
   companyEmailPassword: string
+  companyEmailRecoveryEmail: string
+  companyEmailRecoveryPhone: string
+  companyEmailRecoverySet: boolean
   ctcAnnual: string
   monthlyPay: string
   bankName: string
@@ -158,6 +161,21 @@ function extraFallbacks(employee: Employee): Partial<Record<'emergencyContact' |
   return out
 }
 
+// How every company mailbox is recovered. A profile shows these until it is
+// saved with them (or with something else) — the Employee record stores
+// nothing until then.
+const COMPANY_MAIL_RECOVERY = { email: 'gotohrexecutive@gmail.com', phone: '9203411616' }
+
+// The recovery details a profile has never saved — saved with the profile
+// the next time someone who can change them presses Save.
+function recoveryFallbacks(employee: Employee): Partial<Record<'companyEmailRecoveryEmail' | 'companyEmailRecoveryPhone' | 'companyEmailRecoverySet', string | boolean>> {
+  const out: Partial<Record<'companyEmailRecoveryEmail' | 'companyEmailRecoveryPhone' | 'companyEmailRecoverySet', string | boolean>> = {}
+  if (!employee.companyEmailRecoveryEmail) out.companyEmailRecoveryEmail = COMPANY_MAIL_RECOVERY.email
+  if (!employee.companyEmailRecoveryPhone) out.companyEmailRecoveryPhone = COMPANY_MAIL_RECOVERY.phone
+  if (employee.companyEmailRecoverySet == null) out.companyEmailRecoverySet = true
+  return out
+}
+
 function toFormValues(employee: Employee): FormValues {
   const fallback = extraFallbacks(employee)
   return {
@@ -186,6 +204,9 @@ function toFormValues(employee: Employee): FormValues {
     status: employee.status ?? 'draft',
     companyEmail: employee.companyEmail || fallback.companyEmail || '',
     companyEmailPassword: employee.companyEmailPassword || fallback.companyEmailPassword || '',
+    companyEmailRecoveryEmail: employee.companyEmailRecoveryEmail || COMPANY_MAIL_RECOVERY.email,
+    companyEmailRecoveryPhone: employee.companyEmailRecoveryPhone || COMPANY_MAIL_RECOVERY.phone,
+    companyEmailRecoverySet: employee.companyEmailRecoverySet ?? true,
     ctcAnnual: employee.ctcAnnual != null ? String(employee.ctcAnnual) : '',
     monthlyPay: employee.monthlyPay != null ? String(employee.monthlyPay) : '',
     bankName: employee.bankName ?? '',
@@ -367,7 +388,8 @@ function EmployeeDetailForm({ employee, employeeId }: { employee: Employee; empl
   const [showMissing, setShowMissing] = useState(false)
 
   const initial = useMemo(() => toFormValues(employee), [employee])
-  const fallbacks = useMemo(() => extraFallbacks(employee), [employee])
+  // Only those who can change the recovery details (below) save the defaults.
+  const fallbacks = useMemo(() => ({ ...extraFallbacks(employee), ...(isAdmin ? recoveryFallbacks(employee) : {}) }), [employee, isAdmin])
   const { register, handleSubmit, control, watch, setValue, getValues, reset, resetField, formState } = useForm<FormValues>({ defaultValues: initial })
   const { isDirty, dirtyFields } = formState
   const [sameInitial, setSameInitial] = useState(() => addressesEqual(initial.permanentAddress, initial.localAddress))
@@ -920,7 +942,34 @@ function EmployeeDetailForm({ employee, employeeId }: { employee: Employee; empl
                 <SecretInput id="companyEmailPassword" className={bad('companyEmailPassword')} {...register('companyEmailPassword')} />
               </div>
             )}
+            {/* How the mailbox is recovered — the same for everyone; HR, the CEO and admin can change it. */}
+            <div className="grid gap-1.5">
+              <Label htmlFor="companyEmailRecoveryEmail" className="text-xs text-muted-foreground">
+                Company mail's recovery mail
+              </Label>
+              <Input id="companyEmailRecoveryEmail" type="email" readOnly={!isAdmin} className={cn('normal-case', !isAdmin && 'bg-secondary/40')} {...register('companyEmailRecoveryEmail')} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="companyEmailRecoveryPhone" className="text-xs text-muted-foreground">
+                Company mail's recovery phone number
+              </Label>
+              <Input id="companyEmailRecoveryPhone" type="tel" inputMode="tel" readOnly={!isAdmin} className={cn(!isAdmin && 'bg-secondary/40')} {...register('companyEmailRecoveryPhone')} />
+            </div>
           </div>
+
+          <Controller
+            control={control}
+            name="companyEmailRecoverySet"
+            render={({ field }) => (
+              <CheckboxRow
+                label="Recovery mail set"
+                checked={field.value}
+                onChange={field.onChange}
+                disabled={!isAdmin}
+                info="Tick once the recovery mail and phone number above are set on this person's company mailbox."
+              />
+            )}
+          />
 
           <Controller
             control={control}

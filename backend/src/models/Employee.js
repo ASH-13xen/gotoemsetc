@@ -196,6 +196,14 @@ const employeeSchema = new Schema(
     // decrypted — like a password in Extra details).
     companyEmail: { type: String, trim: true, lowercase: true },
     companyEmailPassword: { type: String },
+    // How the company mailbox is recovered — the same for everyone
+    // (frontendems EmployeeDetailPage.tsx COMPANY_MAIL_RECOVERY). Not stored
+    // until a profile is saved; the profile shows the defaults meanwhile.
+    // `companyEmailRecoverySet` is HR's tick that recovery is set up on the
+    // mailbox (taken as yes when never saved).
+    companyEmailRecoveryEmail: { type: String, trim: true, lowercase: true },
+    companyEmailRecoveryPhone: { type: String, trim: true },
+    companyEmailRecoverySet: { type: Boolean },
     department: String,
     dateOfJoining: Date,
     // Set when this record is created by hiring an applicant — the date the

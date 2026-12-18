@@ -58,6 +58,10 @@ export interface Employee {
   // The company mailbox and its password (stored encrypted).
   companyEmail?: string
   companyEmailPassword?: string
+  // How the company mailbox is recovered (unset: the company's defaults, see EmployeeDetailPage).
+  companyEmailRecoveryEmail?: string
+  companyEmailRecoveryPhone?: string
+  companyEmailRecoverySet?: boolean
   department?: string
   dateOfJoining?: string
   dateOfHiring?: string
