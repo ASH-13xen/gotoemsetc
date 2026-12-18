@@ -23,6 +23,10 @@ export type AccessKey =
   | 'calendar_see_all'
   | 'direct_document_upload'
   | 'product_ideas'
+  | 'influencer_prices'
+  | 'black_day_start'
+  | 'black_day_senders'
+  | 'testimonials_overview'
 
 export function can(user: StoredUser | null | undefined, key: AccessKey): boolean {
   return Boolean(user?.access?.includes(key))

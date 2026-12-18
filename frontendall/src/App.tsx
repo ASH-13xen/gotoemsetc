@@ -20,6 +20,8 @@ import SignDocumentPage from '@/pages/SignDocumentPage'
 import VerifyDocumentPage from '@/pages/VerifyDocumentPage'
 import MyDevicesPage from '@/pages/MyDevicesPage'
 import ProductIdeasPage from '@/pages/ProductIdeasPage'
+import InfluencersPage from '@/pages/InfluencersPage'
+import FeedbackPage from '@/pages/FeedbackPage'
 import { ShellLayout } from '@/components/layout/ShellLayout'
 import { ensureRemoteStyles } from '@/lib/remoteStyles'
 
@@ -165,6 +167,28 @@ export default function App() {
                         <ProductIdeasPage />
                       </ShellLayout>
                     </RequireAccess>
+                  </RequireAuth>
+                }
+              />
+              {/* The influencers we work with — everyone; the server hides the prices from those who may not see them. */}
+              <Route
+                path="/influencers"
+                element={
+                  <RequireAuth>
+                    <ShellLayout section="Influencers">
+                      <InfluencersPage />
+                    </ShellLayout>
+                  </RequireAuth>
+                }
+              />
+              {/* Black Day and testimonials — everyone. */}
+              <Route
+                path="/feedback"
+                element={
+                  <RequireAuth>
+                    <ShellLayout section="Feedback">
+                      <FeedbackPage />
+                    </ShellLayout>
                   </RequireAuth>
                 }
               />

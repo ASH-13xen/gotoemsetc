@@ -287,6 +287,14 @@ module.exports = {
     WEEKLY_EVENT_CANCELLED: 'weekly_event_cancelled',
     WEEKLY_EVENT_REMINDER: 'weekly_event_reminder',
     WEEKLY_NOTE_ADDED: 'weekly_note_added',
+    // Influencers (services/influencer.service.js): someone asked to see the
+    // prices (to the CEO, Team Leads and admin), and the answer (to them).
+    INFLUENCER_PRICE_REQUESTED: 'influencer_price_requested',
+    INFLUENCER_PRICE_DECIDED: 'influencer_price_decided',
+    // Feedback (services/feedback): the month's Black Day was set, and a
+    // testimonial someone wrote you.
+    BLACK_DAY_SET: 'black_day_set',
+    TESTIMONIAL_RECEIVED: 'testimonial_received',
   },
   // HR sits below Admin but is treated as admin-equivalent everywhere except
   // one explicit restriction (can't edit attendance older than 2 days — see

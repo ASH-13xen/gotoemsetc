@@ -36,6 +36,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useMyOvertimeRequests } from '@/hooks/useOvertimeRequests'
 import { CreateAnnouncementDialog, canCreateAnnouncements } from '@/components/announcements/CreateAnnouncementDialog'
 import { TicketsWaitingCard } from '@/components/tickets/TicketsWaitingCard'
+import { FeedbackReminder } from '@/components/dashboard/FeedbackReminder'
 import { UpcomingCalendarWidget } from '@/components/calendar/UpcomingCalendarWidget'
 import { CompanyCalendarGrid } from '@/components/calendar/CompanyCalendarGrid'
 import { featureOn } from '@/lib/access'
@@ -215,6 +216,9 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Black Day on now, and testimonials still to give — whichever view. */}
+      <FeedbackReminder />
 
       {/* Approvals and alerts (salary, FnF, reimbursements, overtime, leave for
           the CEO, attendance changes, team leave reviews, bills, who joined

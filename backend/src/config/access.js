@@ -54,6 +54,19 @@ const ACCESS = {
   DIRECT_DOCUMENT_UPLOAD: 'direct_document_upload',
   // Product ideas tab — a plain list of product ideas to keep track of.
   PRODUCT_IDEAS: 'product_ideas',
+  // Influencers tab — always see every rate and amount paid, and decide
+  // others' requests to see the prices. Everyone else sees the rest and asks.
+  // Changing the list (add, edit, log jobs, mark paid, remove) is for these
+  // roles plus Content Managers (services/influencer.service.js).
+  INFLUENCER_PRICES: 'influencer_prices',
+  // Black Day — start the month's two hours of anonymous feedback, and see
+  // who has given their share (never what they wrote, nor to whom).
+  BLACK_DAY_START: 'black_day_start',
+  // Who sent which anonymous Black Day feedback to whom — admin alone.
+  BLACK_DAY_SENDERS: 'black_day_senders',
+  // Testimonials — read everyone's (others read only those for them or by
+  // them), and see who has given the month's two and who hasn't.
+  TESTIMONIALS_OVERVIEW: 'testimonials_overview',
 };
 
 const GRANTS = {
@@ -75,6 +88,10 @@ const GRANTS = {
   [ACCESS.CALENDAR_SEE_ALL]: [R.ADMIN],
   [ACCESS.DIRECT_DOCUMENT_UPLOAD]: [R.ADMIN],
   [ACCESS.PRODUCT_IDEAS]: [R.ADMIN, R.CEO],
+  [ACCESS.INFLUENCER_PRICES]: [R.ADMIN, R.CEO, R.TEAM_LEAD],
+  [ACCESS.BLACK_DAY_START]: [R.ADMIN, R.CEO, R.TEAM_LEAD],
+  [ACCESS.BLACK_DAY_SENDERS]: [R.ADMIN],
+  [ACCESS.TESTIMONIALS_OVERVIEW]: [R.ADMIN, R.CEO, R.TEAM_LEAD],
 };
 
 // Access given to named people on top of what their roles give, keyed by

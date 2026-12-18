@@ -9,7 +9,9 @@ import {
   LayoutList,
   Lightbulb,
   LogOut,
+  Megaphone,
   Menu,
+  MessageSquareHeart,
   Network,
   ShieldAlert,
   Smartphone,
@@ -79,6 +81,11 @@ export function ShellLayout({
     { to: "/tasks", label: "Task Management", icon: LayoutList },
     // The CMS — clients, meetings and MOMs, requests, TAT.
     ...(featureOn(user, "CMS") ? [{ to: "/cms", label: "CMS", icon: Briefcase }] : []),
+    // Everyone: the influencers we work with (prices for the CEO, Team Leads
+    // and admin, or on an approved request).
+    { to: "/influencers", label: "Influencers", icon: Megaphone },
+    // Everyone: Black Day (anonymous, once a month) and testimonials.
+    { to: "/feedback", label: "Feedback", icon: MessageSquareHeart },
     ...(can(user, "hrms") ? [{ to: "/hr", label: "HR Work", icon: ClipboardList }] : []),
     ...(can(user, "operations") ? [{ to: "/operations", label: "Operations", icon: Wrench }] : []),
     ...(can(user, "finance") ? [{ to: "/finance", label: "Finance", icon: Wallet }] : []),

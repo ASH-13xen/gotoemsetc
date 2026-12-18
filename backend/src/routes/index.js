@@ -93,6 +93,10 @@ router.use('/device-punches', devicePunchRoutes);
 router.use('/team-attendance', require('./teamAttendance.routes'));
 // The Product ideas tab — admin, the CEO and named people (config/access.js).
 router.use('/product-ideas', requireAccess(ACCESS.PRODUCT_IDEAS), require('./productIdea.routes'));
+// The Influencers tab — everyone; who sees the prices is decided inside (influencer.routes.js).
+router.use('/influencers', require('./influencer.routes'));
+// Feedback — the monthly anonymous Black Day and named testimonials (feedback.routes.js).
+router.use('/feedback', require('./feedback.routes'));
 // HR Work → Devices (company phones, laptops…); a holder's own devices under /devices/mine.
 router.use('/devices', deviceRoutes);
 // E-signing generated documents (the signing page itself is under /public).
